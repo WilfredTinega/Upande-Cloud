@@ -34,6 +34,9 @@ volumes:
   postgres_data:
   redis_data:
   stalwart_data:
+  stalwart_config:
+  stalwart_logs:
+  webmail_data:
   # VPS (future): uncomment to persist Let's Encrypt certificates.
   # letsencrypt:
 
@@ -247,7 +250,7 @@ services:
   # First-run admin credentials come from the .env (seeded by the zone CLI).
   # ----------------------------------------------------------------
   stalwart:
-    image: ${MIRROR_REGISTRY:-ghcr.io/wilfredtinega/upande-cloud/mirror}/stalwart:latest
+    image: stalwartlabs/stalwart:v0.16
     container_name: stalwart
     restart: unless-stopped
     environment:
@@ -256,7 +259,12 @@ services:
       # generates a random temp password (printed once in the logs).
       STALWART_RECOVERY_ADMIN: ${MAIL_ADMIN_USER:-admin}:${MAIL_ADMIN_PASSWORD:-changeme-mail-admin}
     volumes:
-      - stalwart_data:/opt/stalwart-mail
+      # v0.16 layout: config in /etc/stalwart, data in /var/lib/stalwart.
+      - stalwart_config:/etc/stalwart
+      - stalwart_data:/var/lib/stalwart
+      - stalwart_logs:/var/log/stalwart
+      # mail.<domain> cert copied from Caddy by upande-mail-cert-sync (daily timer).
+      - ./services/mail-certs:/certs:ro
     ports:
       - "25:25"     # SMTP (MX / inbound)
       - "465:465"   # SMTPS (submission, implicit TLS)
@@ -264,12 +272,37 @@ services:
       - "143:143"   # IMAP
       - "993:993"   # IMAPS
     networks:
-      - upande_net
+      upande_net:
+        # Webmail reaches IMAP/SMTP by the public name, so the cert verifies.
+        aliases:
+          - ${MAIL_HOST:-mail.localhost}
     labels:
       - "traefik.enable=true"
       - "traefik.http.routers.upande-mail.rule=Host(`${MAIL_HOST:-mail.localhost}`)"
       - "traefik.http.routers.upande-mail.entrypoints=web"
       - "traefik.http.services.upande-mail.loadbalancer.server.port=8080"
+
+  # ----------------------------------------------------------------
+  # SnappyMail — webmail for the Stalwart mailboxes, at webmail.<domain>.
+  # ----------------------------------------------------------------
+  webmail:
+    image: djmaze/snappymail:latest
+    container_name: webmail
+    restart: unless-stopped
+    environment:
+      UPLOAD_MAX_SIZE: 25M
+      MEMORY_LIMIT: 128M
+    volumes:
+      - webmail_data:/var/lib/snappymail
+    networks:
+      - upande_net
+    depends_on:
+      - stalwart
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.upande-webmail.rule=Host(`${WEBMAIL_HOST:-webmail.localhost}`)"
+      - "traefik.http.routers.upande-webmail.entrypoints=web"
+      - "traefik.http.services.upande-webmail.loadbalancer.server.port=8888"
 
   # ----------------------------------------------------------------
   # STUB: API service (run via npm in dev; add to compose for staging)

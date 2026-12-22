@@ -1,9 +1,11 @@
 import { useEffect, useMemo, useState } from "react";
+import { ListPager } from "../components/ListPager";
 import type { AuditLog, Organization, User } from "../types";
 import { adminApi } from "../lib/api";
 import { PageHeader } from "../components/PageHeader";
 import { SearchSelect } from "../components/SearchSelect";
 import { SkeletonTable } from "../components/Skeleton";
+import { useLiveReload } from "../lib/useLiveReload";
 
 function truncate(s: string | undefined, len = 14): string {
   if (!s) return "-";
@@ -28,8 +30,12 @@ export function AuditPage() {
   // Filters.
   const [orgId, setOrgId] = useState("");
   const [userQuery, setUserQuery] = useState("");
+  // Frappe-style paging: show `shown` rows; Load more adds `pageSize`.
+  const [pageSize, setPageSize] = useState(20);
+  const [shown, setShown] = useState(20);
+  useEffect(() => setShown(pageSize), [orgId, userQuery, pageSize]);
 
-  useEffect(() => {
+  useLiveReload((silent) => {
     Promise.all([
       adminApi.getAuditLogs(),
       adminApi.getUsers(),
@@ -41,10 +47,10 @@ export function AuditPage() {
         setOrgs(o.organizations);
       })
       .catch((err: unknown) => {
-        setError(err instanceof Error ? err.message : "Failed to load audit logs");
+        !silent && setError(err instanceof Error ? err.message : "Failed to load audit logs");
       })
       .finally(() => setLoading(false));
-  }, []);
+  }, ["users", "companies"]);
 
   // Audit logs don't store an organization, so resolve it through the actor:
   // actorUserId -> user -> organizationId. Build the lookup once.
@@ -112,9 +118,9 @@ export function AuditPage() {
               options={orgs.map((o) => ({ value: o.id, label: o.name }))}
               value={orgId}
               onChange={setOrgId}
-              placeholder="All organizations"
-              allLabel="All organizations"
-              clearLabel="Clear organization filter"
+              placeholder="All companies"
+              allLabel="All companies"
+              clearLabel="Clear company filter"
             />
           </>
         }
@@ -178,12 +184,12 @@ export function AuditPage() {
           <tbody className="divide-y divide-brand-100 dark:divide-brand-800">
             {filtered.length === 0 && (
               <tr>
-                <td colSpan={5} className="px-4 py-8 text-center text-brand-400 dark:text-brand-500">
+                <td colSpan={5} className="px-4 py-8 text-center text-brand-600 dark:text-brand-400">
                   No audit logs found.
                 </td>
               </tr>
             )}
-            {filtered.map((log) => (
+            {filtered.slice(0, shown).map((log) => (
               <tr
                 key={log.id}
                 className="bg-white dark:bg-brand-900 hover:bg-brand-50 dark:hover:bg-brand-800/50 transition-colors"
@@ -207,15 +213,15 @@ export function AuditPage() {
                   {log.actorEmail ? (
                     <span>{log.actorEmail}</span>
                   ) : (
-                    <span className="font-mono text-brand-500 dark:text-brand-400">
+                    <span className="font-mono text-brand-600 dark:text-brand-400">
                       {truncate(log.actorUserId ?? undefined)}
                     </span>
                   )}
                 </td>
-                <td className="px-4 py-3 text-brand-500 dark:text-brand-400 truncate">
+                <td className="px-4 py-3 text-brand-600 dark:text-brand-400 truncate">
                   {log.ip ?? "-"}
                 </td>
-                <td className="px-4 py-3 text-brand-500 dark:text-brand-400 tabular-nums whitespace-nowrap truncate">
+                <td className="px-4 py-3 text-brand-600 dark:text-brand-400 tabular-nums whitespace-nowrap truncate">
                   {new Date(log.createdAt).toLocaleString()}
                 </td>
               </tr>
@@ -223,6 +229,13 @@ export function AuditPage() {
           </tbody>
         </table>
       </div>
+      <ListPager
+        shown={shown}
+        total={filtered.length}
+        pageSize={pageSize}
+        onPageSize={setPageSize}
+        onLoadMore={() => setShown((n) => n + pageSize)}
+      />
     </div>
   );
 }

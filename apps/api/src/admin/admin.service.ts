@@ -1,3 +1,5 @@
+import { ADDONS } from '../addons/addons.service';
+import { DEFAULT_ORG_QUOTA } from '../common/org-defaults';
 import {
   Injectable,
   NotFoundException,
@@ -29,6 +31,9 @@ import { GithubConfigService } from '../github/github-config.service';
 import { UpdateNetworkSettingsDto } from './dto/update-network-settings.dto';
 import { PlatformNetworkService } from '../dns/platform-network.service';
 import { isIP } from 'net';
+import { LiveEventsService } from '../live/live-events.service';
+import { hostRequest } from '../common/host-request.util';
+import * as os from 'os';
 
 // Keys for the agent/MCP connection settings. The token is stored encrypted.
 const SETTING_AGENT_API_URL = 'agent_api_url';
@@ -48,6 +53,7 @@ const USER_SELECT = {
 @Injectable()
 export class AdminService {
   constructor(
+    private readonly live: LiveEventsService,
     private readonly prisma: PrismaService,
     private readonly deployService: DeployService,
     private readonly logStore: LogStoreService,
@@ -739,6 +745,7 @@ export class AdminService {
       target: userId,
     });
 
+    this.live.publish({ topic: 'users', admins: true }, { topic: 'companies', admins: true });
     return { user: updated };
   }
 
@@ -759,7 +766,49 @@ export class AdminService {
       target: userId,
     });
 
+    this.live.publish({ topic: 'users', admins: true }, { topic: 'companies', admins: true });
     return { user: updated };
+  }
+
+  // Approve a signed-up account. If its organization was signed up too, that
+  // is approved with it (the account could not be used otherwise).
+  async approveUser(actorId: string, userId: string) {
+    const user = await this.prisma.user.findUnique({ where: { id: userId } });
+    if (!user) throw new NotFoundException({ code: 'NOT_FOUND', message: 'User not found' });
+    if (user.status !== 'pending') {
+      throw new ConflictException({ code: 'NOT_PENDING', message: 'This account is not waiting for approval.' });
+    }
+    const [updated] = await this.prisma.$transaction([
+      this.prisma.user.update({ where: { id: userId }, data: { status: 'active' }, select: USER_SELECT }),
+      this.prisma.organization.updateMany({
+        where: { id: user.organizationId, status: 'pending' },
+        data: { status: 'active' },
+      }),
+    ]);
+    await this.auditService.log({ actorUserId: actorId, action: 'user.approve', target: userId });
+    this.live.publish({ topic: 'users', admins: true }, { topic: 'companies', admins: true });
+    return { user: updated };
+  }
+
+  // Approve a signed-up organization and the accounts waiting in it.
+  async approveOrganization(actorId: string, organizationId: string) {
+    const org = await this.prisma.organization.findUnique({ where: { id: organizationId } });
+    if (!org) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Company not found' });
+    if (org.status !== 'pending') {
+      throw new ConflictException({ code: 'NOT_PENDING', message: 'This company is not waiting for approval.' });
+    }
+    const [organization, users] = await this.prisma.$transaction([
+      this.prisma.organization.update({ where: { id: organizationId }, data: { status: 'active' } }),
+      this.prisma.user.updateMany({ where: { organizationId, status: 'pending' }, data: { status: 'active' } }),
+    ]);
+    await this.auditService.log({
+      actorUserId: actorId,
+      action: 'organization.approve',
+      target: organizationId,
+      metadata: { name: org.name, approvedUsers: users.count },
+    });
+    this.live.publish({ topic: 'users', admins: true }, { topic: 'companies', admins: true });
+    return { organization, approvedUsers: users.count };
   }
 
   /**
@@ -795,6 +844,7 @@ export class AdminService {
       metadata: { email: user.email },
     });
 
+    this.live.publish({ topic: 'users', admins: true }, { topic: 'companies', admins: true });
     return { ok: true };
   }
 
@@ -813,7 +863,7 @@ export class AdminService {
     if (user.role === 'superadmin' && movingOrg) {
       throw new ForbiddenException({
         code: 'SUPERADMIN_LOCKED',
-        message: 'The superadmin organization is managed via the CLI and cannot be changed here.',
+        message: 'The superadmin company is managed via the CLI and cannot be changed here.',
       });
     }
 
@@ -860,7 +910,7 @@ export class AdminService {
         select: { id: true },
       });
       if (!org) {
-        throw new NotFoundException({ code: 'NOT_FOUND', message: 'Organization not found' });
+        throw new NotFoundException({ code: 'NOT_FOUND', message: 'Company not found' });
       }
     }
 
@@ -903,6 +953,7 @@ export class AdminService {
       },
     });
 
+    this.live.publish({ topic: 'users', admins: true }, { topic: 'companies', admins: true });
     return { user: updated };
   }
 
@@ -947,6 +998,7 @@ export class AdminService {
       include: {
         quota: true,
         _count: { select: { users: true, projects: true } },
+        addons: { where: { enabled: true }, select: { addon: true } },
       },
     });
     // App count is per-org but apps hang off projects, so aggregate separately
@@ -967,8 +1019,13 @@ export class AdminService {
       appsByOrg.set(orgId, (appsByOrg.get(orgId) ?? 0) + row._count._all);
     }
     return {
-      organizations: organizations.map((o) => ({
+      organizations: organizations.map(({ addons, ...o }) => ({
         ...o,
+        // Enabled add-ons, for the tag on the organization's card.
+        addons: addons.map((a) => ({
+          key: a.addon,
+          name: ADDONS.find((x) => x.key === a.addon)?.name ?? a.addon,
+        })),
         counts: {
           users: o._count.users,
           projects: o._count.projects,
@@ -993,7 +1050,7 @@ export class AdminService {
     if (existing) {
       throw new ConflictException({
         code: 'CONFLICT',
-        message: `An organization with slug "${slug}" already exists.`,
+        message: `A company with slug "${slug}" already exists.`,
       });
     }
 
@@ -1003,16 +1060,7 @@ export class AdminService {
         slug,
         plan: 'free',
         status: 'active',
-        quota: {
-          create: {
-            maxApps: 5,
-            cpu: '1',
-            memory: '512m',
-            disk: '5g',
-            buildMinutes: 60,
-            maxConcurrentDeploys: 2,
-          },
-        },
+        quota: { create: DEFAULT_ORG_QUOTA },
       },
     });
 
@@ -1023,6 +1071,7 @@ export class AdminService {
       metadata: { name: organization.name, slug: organization.slug },
     });
 
+    this.live.publish({ topic: 'users', admins: true }, { topic: 'companies', admins: true });
     return { organization };
   }
 
@@ -1031,7 +1080,7 @@ export class AdminService {
       where: { id: organizationId },
     });
     if (!organization)
-      throw new NotFoundException({ code: 'NOT_FOUND', message: 'Organization not found' });
+      throw new NotFoundException({ code: 'NOT_FOUND', message: 'Company not found' });
 
     const quota = await this.prisma.quota.upsert({
       where: { organizationId },
@@ -1063,6 +1112,7 @@ export class AdminService {
       metadata: dto as Record<string, unknown>,
     });
 
+    this.live.publish({ topic: 'users', admins: true }, { topic: 'companies', admins: true });
     return { quota };
   }
 
@@ -1363,7 +1413,7 @@ export class AdminService {
   async getAuditLogs() {
     const rows = await this.prisma.auditLog.findMany({
       orderBy: { createdAt: 'desc' },
-      take: 500,
+      take: 5000,
       include: { actor: { select: { email: true } } },
     });
     // Flatten the actor relation to an actorEmail so the UI can show who
@@ -1373,6 +1423,71 @@ export class AdminService {
       actorEmail: actor?.email ?? null,
     }));
     return { logs };
+  }
+
+  /**
+   * One company's quota: what is allocated, what is used now, for each line.
+   * Apps, deploys and DNS zones are counted; build minutes add up this month's
+   * deploy durations; CPU and memory are live container figures; disk is the
+   * apps' container writable layers. `limit` null = unlimited / not set.
+   */
+  async getOrganizationUsage(organizationId: string) {
+    const org = await this.prisma.organization.findUnique({
+      where: { id: organizationId },
+      include: { quota: true },
+    });
+    if (!org) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Company not found' });
+    const q = org.quota;
+    const appWhere = { project: { organizationId } };
+    const monthStart = new Date();
+    monthStart.setUTCDate(1);
+    monthStart.setUTCHours(0, 0, 0, 0);
+
+    const [apps, inFlight, zones, monthDeploys, resources] = await Promise.all([
+      this.prisma.app.findMany({ where: appWhere, select: { subdomain: true } }),
+      this.prisma.deployment.count({ where: { app: appWhere, status: { in: ['queued', 'building'] } } }),
+      this.prisma.dnsZone.count({ where: { organizationId } }).catch(() => 0),
+      this.prisma.deployment.findMany({
+        where: { app: appWhere, startedAt: { gte: monthStart }, finishedAt: { not: null } },
+        select: { startedAt: true, finishedAt: true },
+      }),
+      this.getResourceUsage({ organizationId }).catch(() => null),
+    ]);
+
+    const buildMinutes =
+      monthDeploys.reduce((sum, d) => sum + Math.max(0, d.finishedAt!.getTime() - d.startedAt!.getTime()), 0) / 60000;
+    const sites = (resources as { sites?: { cpuPct: number | null; memBytes: number | null }[] } | null)?.sites ?? [];
+    const cpuCores = sites.reduce((sum, s) => sum + (s.cpuPct ?? 0), 0) / 100;
+    const memBytes = sites.reduce((sum, s) => sum + (s.memBytes ?? 0), 0);
+
+    // Disk: each running app container's writable layer.
+    const docker = new Docker({ socketPath: '/var/run/docker.sock' });
+    const diskBytes = (
+      await Promise.all(
+        apps.map((a) => {
+          const c = docker.getContainer(`upande-${a.subdomain}`);
+          // inspect({ size: true }) returns a promise; its typing omits the overload.
+          const inspectSized = c.inspect as unknown as (o: { size: boolean }) => Promise<{ SizeRw?: number }>;
+          return inspectSized
+            .call(c, { size: true })
+            .then((i) => Number(i.SizeRw ?? 0))
+            .catch(() => 0);
+        }),
+      )
+    ).reduce((x, y) => x + y, 0);
+
+    const lines = [
+      { key: 'apps', label: 'Apps', unit: 'count', used: apps.length, limit: q?.maxApps ?? null },
+      { key: 'cpu', label: 'CPU (cores)', unit: 'cores', used: round2(cpuCores), limit: q ? Number(q.cpu) || null : null },
+      { key: 'memory', label: 'Memory', unit: 'bytes', used: memBytes, limit: q ? parseSize(q.memory) : null },
+      { key: 'disk', label: 'Disk', unit: 'bytes', used: diskBytes, limit: q ? parseSize(q.disk) : null },
+      { key: 'buildMinutes', label: 'Build minutes / month', unit: 'minutes', used: round2(buildMinutes), limit: q?.buildMinutes ?? null },
+      { key: 'concurrentDeploys', label: 'Concurrent deploys', unit: 'count', used: inFlight, limit: q?.maxConcurrentDeploys ?? null },
+      ...(q && q.maxDnsZones > 0
+        ? [{ key: 'dnsZones', label: 'DNS zones', unit: 'count', used: zones, limit: q.maxDnsZones }]
+        : []),
+    ];
+    return { usage: lines };
   }
 
   /**
@@ -1431,6 +1546,11 @@ export class AdminService {
             cpuPct = stats.cpuPct;
             memBytes = stats.memBytes;
             memLimitBytes = stats.memLimitBytes;
+            // No limit on the container itself: Docker reports the whole
+            // host's memory. Show the company's memory quota instead.
+            const hostMem = os.totalmem();
+            const quotaMem = parseSize(app.project?.organization?.quota?.memory);
+            if (quotaMem && (!memLimitBytes || memLimitBytes >= hostMem * 0.9)) memLimitBytes = quotaMem;
           }
         } catch {
           // No container / not running — leave defaults (up=false, nulls).
@@ -1476,6 +1596,24 @@ export class AdminService {
         avgLatencyMs: number | null;
       }
     >();
+    // Every company in scope is a customer, with or without sites.
+    const companies = await this.prisma.organization.findMany({
+      where: filter.organizationId ? { id: filter.organizationId } : { status: { not: 'pending' } },
+      select: { id: true, name: true },
+    });
+    if (!filter.appId) {
+      for (const c of companies) {
+        byCustomer.set(c.id, {
+          organizationId: c.id,
+          customer: c.name,
+          sites: 0,
+          sitesUp: 0,
+          cpuPct: 0,
+          memBytes: 0,
+          avgLatencyMs: null,
+        });
+      }
+    }
     for (const s of sites) {
       if (!s.organizationId) continue;
       const row =
@@ -1503,7 +1641,7 @@ export class AdminService {
       row.avgLatencyMs = latencies.length
         ? Math.round(latencies.reduce((a, b) => a + b, 0) / latencies.length)
         : null;
-      row.cpuPct = Math.round(row.cpuPct * 10) / 10;
+      row.cpuPct = Math.round(row.cpuPct * 100) / 100;
     }
 
     // Fastest / slowest responsive sites (by measured latency).
@@ -1519,7 +1657,7 @@ export class AdminService {
       totals: {
         sites: sites.length,
         sitesUp: sites.filter((s) => s.up).length,
-        cpuPct: Math.round(sites.reduce((a, s) => a + (s.cpuPct ?? 0), 0) * 10) / 10,
+        cpuPct: Math.round(sites.reduce((a, s) => a + (s.cpuPct ?? 0), 0) * 100) / 100,
         memBytes: sites.reduce((a, s) => a + (s.memBytes ?? 0), 0),
       },
       sites,
@@ -1553,7 +1691,7 @@ export class AdminService {
         1;
       const cpuPct =
         systemDelta > 0 && cpuDelta > 0
-          ? Math.round(((cpuDelta / systemDelta) * cpuCount * 100) * 10) / 10
+          ? Math.round((cpuDelta / systemDelta) * cpuCount * 100 * 100) / 100
           : 0;
       // Memory: usage minus cache, like `docker stats`.
       const used =
@@ -1578,29 +1716,24 @@ export class AdminService {
   private async probeLatency(subdomain: string): Promise<number | null> {
     const domain = process.env.BASE_DOMAIN ?? 'localhost';
     const host = `${subdomain}.${domain}`;
-    // Reach Traefik's HTTP entrypoint directly on the host (published port).
-    const proxyHost = process.env.PROXY_PROBE_HOST ?? '127.0.0.1';
-    const proxyPort = process.env.APP_HTTP_PORT || '80';
-    const url = `http://${proxyHost}:${proxyPort}/`;
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 1500);
+    // Through Traefik (the proxy serving real traffic), from inside the
+    // platform network. Node's fetch drops a custom Host header, so the
+    // request goes out with hostRequest, which keeps it for routing.
+    const origin = process.env.PROXY_PROBE_ORIGIN ?? process.env.APP_INTERNAL_ORIGIN ?? 'http://traefik';
     const start = Date.now();
     try {
-      // Any HTTP response (even 404) counts as "responsive" — we measure latency,
-      // not correctness. The Host header makes Traefik route to this site.
-      await fetch(url, {
+      // Any HTTP answer (even 404) counts as responsive: this measures speed.
+      await hostRequest(origin, '/', {
         method: 'HEAD',
-        headers: { Host: host },
-        signal: controller.signal,
-        redirect: 'manual',
+        headers: { Host: host, 'X-Forwarded-Proto': 'https' },
+        timeoutMs: 3000,
       });
       return Date.now() - start;
     } catch {
       return null;
-    } finally {
-      clearTimeout(timeout);
     }
   }
+
 
   private async stopContainer(subdomain: string): Promise<void> {
     try {
@@ -1612,4 +1745,15 @@ export class AdminService {
     }
   }
 
+}
+
+const round2 = (n: number) => Math.round(n * 100) / 100;
+
+// "512m", "1g", "10g", "1.5G", "2048k" → bytes; null when unparseable.
+function parseSize(v: string | null | undefined): number | null {
+  const m = /^\s*([\d.]+)\s*([kmgt]?)i?b?\s*$/i.exec(v ?? '');
+  if (!m) return null;
+  const mult: Record<string, number> = { '': 1, k: 1024, m: 1024 ** 2, g: 1024 ** 3, t: 1024 ** 4 };
+  const n = Number(m[1]) * mult[m[2].toLowerCase()];
+  return Number.isFinite(n) && n > 0 ? Math.round(n) : null;
 }

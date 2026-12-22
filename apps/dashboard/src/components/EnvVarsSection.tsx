@@ -1,13 +1,14 @@
 import { FormEvent, useCallback, useEffect, useState } from "react";
-import { appsApi } from "../lib/api";
+import { appsApi, clearUnlockToken, getUnlockToken, unlock } from "../lib/api";
 import { useToast } from "../context/ToastContext";
 import { SkeletonTable } from "./Skeleton";
 import { Select } from "./Select";
 import { ConfirmDialog } from "./ConfirmDialog";
 import type { EnvScope, EnvVarItem } from "../types";
+import { PasswordInput } from "./PasswordInput";
 
 const TH =
-  "text-left px-4 py-3 text-xs font-semibold text-brand-500 dark:text-brand-400 uppercase tracking-wider whitespace-nowrap";
+  "text-left px-4 py-3 text-xs font-semibold text-brand-600 dark:text-brand-400 uppercase tracking-wider whitespace-nowrap";
 const BTN =
   "px-2.5 py-1 rounded border border-brand-300 dark:border-brand-600 text-brand-600 dark:text-brand-300 text-xs font-medium hover:bg-brand-50 dark:hover:bg-brand-800 disabled:opacity-50 disabled:cursor-not-allowed transition-colors";
 const INPUT =
@@ -74,6 +75,47 @@ export function EnvVarsSection({ appId }: { appId: string }) {
   const [deleteTarget, setDeleteTarget] = useState<EnvVarItem | null>(null);
   const [deleting, setDeleting] = useState(false);
 
+  // Hidden until the account password is re-entered (15-minute unlock).
+  const [locked, setLocked] = useState(() => !getUnlockToken());
+  const [password, setPassword] = useState("");
+  const [unlocking, setUnlocking] = useState(false);
+  const [unlockError, setUnlockError] = useState<string | null>(null);
+
+  // An expired or refused unlock: hide the values again.
+  const relock = useCallback((err: unknown) => {
+    if ((err as { code?: string })?.code !== "UNLOCK_REQUIRED") return false;
+    clearUnlockToken();
+    setVars(null);
+    setLocked(true);
+    return true;
+  }, []);
+
+  useEffect(() => {
+    if (locked) return;
+    const t = setInterval(() => {
+      if (!getUnlockToken()) {
+        setVars(null);
+        setLocked(true);
+      }
+    }, 15000);
+    return () => clearInterval(t);
+  }, [locked]);
+
+  async function onUnlock(e: FormEvent) {
+    e.preventDefault();
+    setUnlocking(true);
+    setUnlockError(null);
+    try {
+      await unlock(password);
+      setPassword("");
+      setLocked(false);
+    } catch (err) {
+      setUnlockError(err instanceof Error ? err.message : "Unlock failed");
+    } finally {
+      setUnlocking(false);
+    }
+  }
+
   const refresh = useCallback(
     () =>
       appsApi
@@ -82,13 +124,15 @@ export function EnvVarsSection({ appId }: { appId: string }) {
           setVars(res.envVars);
           setError(null);
         })
-        .catch((err: unknown) => setError(err instanceof Error ? err.message : "Failed to load env vars")),
-    [appId],
+        .catch((err: unknown) => {
+          if (!relock(err)) setError(err instanceof Error ? err.message : "Failed to load env vars");
+        }),
+    [appId, relock],
   );
 
   useEffect(() => {
-    void refresh();
-  }, [refresh]);
+    if (!locked) void refresh();
+  }, [refresh, locked]);
 
   async function onAdd(e: FormEvent) {
     e.preventDefault();
@@ -102,6 +146,7 @@ export function EnvVarsSection({ appId }: { appId: string }) {
       setShowAdd(false);
       await refresh();
     } catch (err) {
+      if (relock(err)) return;
       toast.error(err instanceof Error ? err.message : "Failed to save env var");
     } finally {
       setSaving(false);
@@ -129,6 +174,7 @@ export function EnvVarsSection({ appId }: { appId: string }) {
       setEditId(null);
       await refresh();
     } catch (err) {
+      if (relock(err)) return;
       toast.error(err instanceof Error ? err.message : "Failed to update env var");
     } finally {
       setSaving(false);
@@ -144,6 +190,7 @@ export function EnvVarsSection({ appId }: { appId: string }) {
       setDeleteTarget(null);
       await refresh();
     } catch (err) {
+      if (relock(err)) return;
       toast.error(err instanceof Error ? err.message : "Failed to delete env var");
     } finally {
       setDeleting(false);
@@ -152,6 +199,40 @@ export function EnvVarsSection({ appId }: { appId: string }) {
 
   const shown = (vars ?? []).filter((v) => filter === "any" || v.scope === filter);
   const filters: (EnvScope | "any")[] = ["any", "all", "production", "preview"];
+
+  if (locked) {
+    return (
+      <section className="mt-8">
+        <h2 className="text-base font-semibold text-brand-900 dark:text-brand-50 mb-3">Environment variables</h2>
+        <form
+          onSubmit={onUnlock}
+          className="flex flex-wrap items-center gap-2 rounded-lg border border-brand-200 dark:border-brand-700 p-4"
+        >
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="h-4 w-4 text-brand-500">
+            <rect x="4" y="11" width="16" height="10" rx="2" />
+            <path d="M8 11V7a4 4 0 0 1 8 0v4" />
+          </svg>
+          <PasswordInput
+            aria-label="Your password"
+            placeholder="Your password"
+            autoComplete="current-password"
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            required
+            className="flex-1 min-w-[12rem] px-3 py-1.5 rounded border border-brand-300 dark:border-brand-600 bg-white dark:bg-brand-800 text-brand-900 dark:text-brand-50 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500"
+          />
+          <button
+            type="submit"
+            disabled={unlocking || !password}
+            className="px-3 py-1.5 rounded bg-brand-700 dark:bg-brand-200 text-white dark:text-brand-900 text-sm font-semibold hover:bg-brand-800 dark:hover:bg-brand-100 disabled:opacity-50 transition-colors"
+          >
+            {unlocking ? "Checking..." : "Unlock"}
+          </button>
+          {unlockError && <p className="w-full text-xs text-red-600 dark:text-red-400">{unlockError}</p>}
+        </form>
+      </section>
+    );
+  }
 
   return (
     <section className="mt-8">
@@ -250,9 +331,9 @@ export function EnvVarsSection({ appId }: { appId: string }) {
       {vars === null && !error ? (
         <SkeletonTable columns={["Key", "Value", "Environment", ""]} rows={2} />
       ) : error && !vars ? (
-        <p className="text-sm text-red-500 dark:text-red-400">{error}</p>
+        <p className="text-sm text-red-600 dark:text-red-400">{error}</p>
       ) : shown.length === 0 ? (
-        <p className="text-sm text-brand-400 dark:text-brand-500">No variables.</p>
+        <p className="text-sm text-brand-600 dark:text-brand-400">No variables.</p>
       ) : (
         <div className="bg-white dark:bg-brand-900 rounded-lg border border-brand-200 dark:border-brand-700 overflow-x-auto scrollbar-hide">
           <table className="w-full text-sm">
@@ -287,7 +368,7 @@ export function EnvVarsSection({ appId }: { appId: string }) {
                           className={`${INPUT} w-full py-1`}
                         />
                       ) : v.isSecret ? (
-                        <span className="text-brand-400 dark:text-brand-500">••••••••</span>
+                        <span className="text-brand-600 dark:text-brand-400">••••••••</span>
                       ) : (
                         v.value
                       )}
@@ -309,7 +390,7 @@ export function EnvVarsSection({ appId }: { appId: string }) {
                         <>
                           <span className={scopeBadge(v.scope)}>{SCOPE_LABEL[v.scope]}</span>
                           {v.isSecret && (
-                            <span className="ml-1.5 text-[11px] text-brand-400 dark:text-brand-500">secret</span>
+                            <span className="ml-1.5 text-[11px] text-brand-600 dark:text-brand-400">secret</span>
                           )}
                         </>
                       )}

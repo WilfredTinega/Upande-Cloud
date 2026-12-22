@@ -75,7 +75,7 @@ export function Drawer({
           <div className="min-w-0">
             <h2 className="text-lg font-semibold text-brand-900 dark:text-brand-50 truncate">{title}</h2>
             {subtitle && (
-              <p className="mt-0.5 text-xs text-brand-400 dark:text-brand-500">{subtitle}</p>
+              <p className="mt-0.5 text-xs text-brand-600 dark:text-brand-400">{subtitle}</p>
             )}
           </div>
           <button
@@ -112,7 +112,7 @@ export function DrawerRow({
       <div className="min-w-0">
         <div className="text-sm font-medium text-brand-800 dark:text-brand-100 truncate">{primary}</div>
         {secondary && (
-          <div className="text-xs text-brand-500 dark:text-brand-400 truncate">{secondary}</div>
+          <div className="text-xs text-brand-600 dark:text-brand-400 truncate">{secondary}</div>
         )}
       </div>
       {right && <div className="shrink-0 text-sm tabular-nums text-brand-600 dark:text-brand-300">{right}</div>}
@@ -131,5 +131,5 @@ export function DrawerRow({
 
 /** Shown in a drawer when the tile has nothing to list. */
 export function DrawerEmpty({ children }: { children: ReactNode }) {
-  return <p className="py-10 text-center text-sm text-brand-400 dark:text-brand-500">{children}</p>;
+  return <p className="py-10 text-center text-sm text-brand-600 dark:text-brand-400">{children}</p>;
 }

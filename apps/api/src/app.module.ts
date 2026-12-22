@@ -13,6 +13,11 @@ import { NotificationsModule } from './notifications/notifications.module';
 import { DnsModule } from './dns/dns.module';
 import { SupportModule } from './support/support.module';
 import { UptimeModule } from './uptime/uptime.module';
+import { AddonsModule } from './addons/addons.module';
+import { MailModule } from './mail/mail.module';
+import { ErpnextModule } from './erpnext/erpnext.module';
+import { TeamModule } from './team/team.module';
+import { LiveModule } from './live/live.module';
 
 @Module({
   imports: [
@@ -31,6 +36,11 @@ import { UptimeModule } from './uptime/uptime.module';
     DnsModule,
     SupportModule,
     UptimeModule,
+    AddonsModule,
+    MailModule,
+    ErpnextModule,
+    TeamModule,
+    LiveModule,
   ],
   providers: [
     {

@@ -8,6 +8,7 @@ import { ProtectedRoute } from "./components/ProtectedRoute";
 import { useAuth } from "./lib/auth";
 import { LoginPage } from "./pages/LoginPage";
 import { ChangePasswordPage } from "./pages/ChangePasswordPage";
+import { MailPage } from "./pages/MailPage";
 import { MetricsPage } from "./pages/MetricsPage";
 import { ResourcesPage } from "./pages/ResourcesPage";
 import { UsersPage } from "./pages/UsersPage";
@@ -18,6 +19,7 @@ import { AuditPage } from "./pages/AuditPage";
 import { ErrorsPage } from "./pages/ErrorsPage";
 import { DnsPage } from "./pages/DnsPage";
 import { ZoneCliPage } from "./pages/ZoneCliPage";
+import { CleanupPage } from "./pages/CleanupPage";
 import { SettingsPage } from "./pages/SettingsPage";
 import { SupportPage } from "./pages/SupportPage";
 import { SupportProvider } from "./context/SupportContext";
@@ -42,7 +44,6 @@ function ChangePasswordRoute() {
   const { user, loading } = useAuth();
   if (loading) return null;
   if (!user) return <Navigate to="/login" replace />;
-  if (!user.mustChangePassword) return <Navigate to="/metrics" replace />;
   return <ChangePasswordPage />;
 }
 
@@ -61,7 +62,9 @@ function AppRoutes() {
         <Route path="/root-access" element={<RootAccessPage />} />
         <Route path="/errors" element={<ErrorsPage />} />
         <Route path="/dns" element={<DnsPage />} />
+        <Route path="/mail" element={<MailPage />} />
         <Route path="/zone-cli" element={<ZoneCliPage />} />
+        <Route path="/cleanup" element={<CleanupPage />} />
         <Route path="/audit" element={<AuditPage />} />
         <Route path="/support" element={<SupportPage />} />
         <Route path="/settings" element={<SettingsPage />} />

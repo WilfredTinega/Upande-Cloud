@@ -43,6 +43,8 @@ export function NotificationsBell() {
   // The admin's OWN support_message notifications (a user wrote in).
   const [support, setSupport] = useState<OwnNotification[]>([]);
   const [open, setOpen] = useState(false);
+  // Desktop-notification setting, behind the "i" button in the header.
+  const [desktopOpen, setDesktopOpen] = useState(false);
   const [desktop, setDesktop] = useState<DesktopState>(() => desktopState());
   const rootRef = useRef<HTMLDivElement>(null);
   // IDs seen this session. null until the first load, which only seeds them —
@@ -99,7 +101,8 @@ export function NotificationsBell() {
         .listRecent()
         .then(({ notifications }) => {
           if (!active) return;
-          const mine = notifications.filter((n) => n.type === "support_message");
+          // Support messages and sign-ups waiting for approval.
+          const mine = notifications.filter((n) => n.type === "support_message" || n.type === "signup_pending");
           const known = seenSupport.current;
           if (known) {
             mine
@@ -108,7 +111,7 @@ export function NotificationsBell() {
               .reverse()
               .forEach((n) =>
                 alertRef.current(
-                  "New support message",
+                  n.type === "signup_pending" ? "New sign-up" : "New support message",
                   n.message,
                   n.id,
                   supportHref(n),
@@ -163,11 +166,17 @@ export function NotificationsBell() {
 
   const total = items.length;
   const errorsUnread = items.reduce((n, e) => (readIds.has(e.id) ? n : n + 1), 0);
-  const readCount = total - errorsUnread;
   const supportUnread = support.filter((n) => !n.readAt).length;
   const unreadCount = errorsUnread + supportUnread;
 
-  // "(3) Upande Cloud -- Admin" while anything is unread.
+  // Everything in one list, newest first.
+  type FeedItem = { kind: "error"; at: number; e: DeploymentError } | { kind: "own"; at: number; n: OwnNotification };
+  const feed: FeedItem[] = [
+    ...items.map((e) => ({ kind: "error" as const, at: new Date(e.createdAt).getTime(), e })),
+    ...support.map((n) => ({ kind: "own" as const, at: new Date(n.createdAt).getTime(), n })),
+  ].sort((x, y) => y.at - x.at);
+
+  // "(3) Upande Cloud — Admin" while anything is unread.
   useEffect(() => {
     setTitleUnread(unreadCount);
   }, [unreadCount]);
@@ -213,76 +222,49 @@ export function NotificationsBell() {
 
       {open && (
         <div className="absolute right-0 mt-2 w-80 max-w-[calc(100vw-2rem)] rounded-lg border border-brand-200 dark:border-brand-700 bg-white dark:bg-brand-900 shadow-xl overflow-hidden z-50">
-          <DesktopToggle state={desktop} onToggle={() => void toggleDesktop()} />
-          {support.length > 0 && (
-            <div className="border-b border-brand-200 dark:border-brand-700">
-              <div className="flex items-center gap-2 px-4 py-2.5">
-                <span className="text-sm font-semibold text-brand-900 dark:text-brand-50">Support messages</span>
-                {supportUnread > 0 && (
-                  <span className="inline-flex items-center justify-center min-w-[1.75rem] h-[1.15rem] px-2 rounded-full text-[0.65rem] font-bold leading-none tabular-nums bg-blue-600 text-white">
-                    {supportUnread}
-                  </span>
-                )}
-              </div>
-              <ul className="max-h-48 overflow-y-auto hide-scrollbar divide-y divide-brand-100 dark:divide-brand-800">
-                {support.slice(0, 10).map((n) => (
-                  <li
-                    key={n.id}
-                    onClick={() => openSupport(n)}
-                    className={`flex items-start gap-2.5 px-4 py-2.5 cursor-pointer transition-colors ${
-                      n.readAt
-                        ? "hover:bg-brand-50 dark:hover:bg-brand-800/40"
-                        : "bg-brand-50/60 dark:bg-brand-800/30 hover:bg-brand-100 dark:hover:bg-brand-800/60"
-                    }`}
-                  >
-                    <span
-                      className={`mt-1.5 shrink-0 w-2 h-2 rounded-full ${n.readAt ? "bg-brand-300 dark:bg-brand-600" : "bg-blue-600"}`}
-                      aria-hidden
-                    />
-                    <div className="flex-1 min-w-0">
-                      <p
-                        className={`text-sm break-words ${
-                          n.readAt
-                            ? "text-brand-500 dark:text-brand-400"
-                            : "font-medium text-brand-900 dark:text-brand-50"
-                        }`}
-                      >
-                        {n.message}
-                      </p>
-                      <p className="text-xs text-brand-400 dark:text-brand-500 mt-0.5">
-                        {new Date(n.createdAt).toLocaleString()}
-                      </p>
-                    </div>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          )}
+          {/* One list, newest first: sign-ups, support messages and deployment errors. */}
           <div className="flex items-center justify-between gap-2 px-4 py-2.5 border-b border-brand-200 dark:border-brand-700">
             <div className="flex items-center gap-2 min-w-0">
-              <span className="text-sm font-semibold text-brand-900 dark:text-brand-50 whitespace-nowrap">
-                Deployment errors
-              </span>
-              {errorsUnread > 0 && (
+              <span className="text-sm font-semibold text-brand-900 dark:text-brand-50 whitespace-nowrap">Notifications</span>
+              {unreadCount > 0 && (
                 <span
-                  title={`${errorsUnread} unread`}
+                  title={`${unreadCount} unread`}
                   className="inline-flex items-center justify-center min-w-[1.75rem] h-[1.15rem] px-2 rounded-full text-[0.65rem] font-bold leading-none tabular-nums bg-red-600 text-white"
                 >
-                  {errorsUnread}
+                  {unreadCount}
                 </span>
               )}
-              {readCount > 0 && (
-                <span
-                  title={`${readCount} read`}
-                  className="inline-flex items-center justify-center min-w-[1.75rem] h-[1.15rem] px-2 rounded-full text-[0.65rem] font-bold leading-none tabular-nums bg-gray-200 dark:bg-gray-700 text-gray-600 dark:text-gray-300"
+              {desktop !== "unsupported" && (
+                <button
+                  type="button"
+                  onClick={() => setDesktopOpen((v) => !v)}
+                  aria-label="Desktop notifications"
+                  aria-expanded={desktopOpen}
+                  title="Desktop notifications"
+                  className={`inline-flex h-5 w-5 items-center justify-center rounded-full transition-colors ${
+                    desktopOpen
+                      ? "text-brand-800 dark:text-brand-100 bg-brand-100 dark:bg-brand-800"
+                      : "text-brand-600 dark:text-brand-400 hover:text-brand-700 dark:hover:text-brand-200"
+                  }`}
                 >
-                  {readCount}
-                </span>
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="h-4 w-4">
+                    <circle cx="12" cy="12" r="9" />
+                    <path d="M12 11v5M12 8h.01" />
+                  </svg>
+                </button>
               )}
             </div>
-            {errorsUnread > 0 && (
+            {unreadCount > 0 && (
               <button
-                onClick={() => markAllRead(items.map((e) => e.id))}
+                onClick={() => {
+                  markAllRead(items.map((e) => e.id));
+                  const unread = support.filter((n) => !n.readAt);
+                  if (unread.length) {
+                    const now = new Date().toISOString();
+                    setSupport((curr) => curr.map((x) => (x.readAt ? x : { ...x, readAt: now })));
+                    unread.forEach((n) => ownNotificationsApi.markRead(n.id).catch(() => undefined));
+                  }
+                }}
                 className="text-xs font-medium text-brand-600 dark:text-brand-400 hover:underline whitespace-nowrap shrink-0"
               >
                 Mark all read
@@ -290,21 +272,50 @@ export function NotificationsBell() {
             )}
           </div>
 
-          {total === 0 ? (
-            <p className="px-4 py-6 text-sm text-center text-brand-400 dark:text-brand-500">
-              No deployment errors. 🎉
-            </p>
+          {desktopOpen && <DesktopToggle state={desktop} onToggle={() => void toggleDesktop()} />}
+
+          {feed.length === 0 ? (
+            <p className="px-4 py-6 text-sm text-center text-brand-600 dark:text-brand-400">No notifications.</p>
           ) : (
-            <ul className="max-h-96 overflow-y-auto hide-scrollbar divide-y divide-brand-100 dark:divide-brand-800">
-              {items.map((e) => (
-                <ErrorItem
-                  key={e.id}
-                  error={e}
-                  read={readIds.has(e.id)}
-                  onOpen={() => openDetail(e)}
-                  onMarkRead={() => markRead(e.id)}
-                />
-              ))}
+            <ul className="max-h-[28rem] overflow-y-auto hide-scrollbar divide-y divide-brand-100 dark:divide-brand-800">
+              {feed.map((f) =>
+                f.kind === "error" ? (
+                  <ErrorItem
+                    key={`e-${f.e.id}`}
+                    error={f.e}
+                    read={readIds.has(f.e.id)}
+                    onOpen={() => openDetail(f.e)}
+                    onMarkRead={() => markRead(f.e.id)}
+                  />
+                ) : (
+                  <li
+                    key={`n-${f.n.id}`}
+                    onClick={() => openSupport(f.n)}
+                    className={`flex items-start gap-2.5 px-4 py-2.5 cursor-pointer transition-colors ${
+                      f.n.readAt
+                        ? "hover:bg-brand-50 dark:hover:bg-brand-800/40"
+                        : "bg-brand-50/60 dark:bg-brand-800/30 hover:bg-brand-100 dark:hover:bg-brand-800/60"
+                    }`}
+                  >
+                    <span
+                      className={`mt-1.5 shrink-0 w-2 h-2 rounded-full ${f.n.readAt ? "bg-brand-300 dark:bg-brand-600" : "bg-blue-600"}`}
+                      aria-hidden
+                    />
+                    <div className="flex-1 min-w-0">
+                      <p
+                        className={`text-sm break-words ${
+                          f.n.readAt ? "text-brand-600 dark:text-brand-400" : "font-medium text-brand-900 dark:text-brand-50"
+                        }`}
+                      >
+                        {f.n.message}
+                      </p>
+                      <p className="text-xs text-brand-600 dark:text-brand-400 mt-0.5">
+                        {new Date(f.n.createdAt).toLocaleString()}
+                      </p>
+                    </div>
+                  </li>
+                ),
+              )}
             </ul>
           )}
 
@@ -326,6 +337,7 @@ export function NotificationsBell() {
 }
 
 function supportHref(n: OwnNotification): string {
+  if (n.type === "signup_pending") return "/users?status=pending";
   const c = n.metadata?.conversationId;
   return typeof c === "string" ? `/support?c=${c}` : "/support";
 }
@@ -336,10 +348,10 @@ function DesktopToggle({ state, onToggle }: { state: DesktopState; onToggle: () 
   return (
     <div className="flex items-center justify-between gap-2 px-4 py-2 border-b border-brand-100 dark:border-brand-800 text-xs">
       {state === "denied" ? (
-        <span className="text-brand-400 dark:text-brand-500">Desktop notifications are blocked in your browser settings.</span>
+        <span className="text-brand-600 dark:text-brand-400">Desktop notifications are blocked in your browser settings.</span>
       ) : (
         <>
-          <span className="text-brand-500 dark:text-brand-400">
+          <span className="text-brand-600 dark:text-brand-400">
             {state === "on" ? "Desktop notifications on" : "Desktop notifications off"}
           </span>
           <button onClick={onToggle} className="font-medium text-brand-600 dark:text-brand-400 hover:underline">
@@ -389,7 +401,7 @@ function ErrorItem({
             className={`text-sm break-words ${
               unread
                 ? "font-semibold text-brand-900 dark:text-brand-50"
-                : "font-medium text-brand-500 dark:text-brand-400"
+                : "font-medium text-brand-600 dark:text-brand-400"
             }`}
           >
             Deployment failed: {appName}
@@ -406,7 +418,7 @@ function ErrorItem({
           </p>
         )}
         <div className="flex items-center gap-2 mt-1">
-          <p className="text-xs text-brand-400 dark:text-brand-500 truncate">
+          <p className="text-xs text-brand-600 dark:text-brand-400 truncate">
             {email} · {when}
           </p>
         </div>
@@ -419,7 +431,7 @@ function ErrorItem({
           }}
           aria-label="Mark as read"
           title="Mark as read"
-          className="shrink-0 text-brand-400 dark:text-brand-500 hover:text-brand-700 dark:hover:text-brand-200 transition-colors text-xs font-medium"
+          className="shrink-0 text-brand-600 dark:text-brand-400 hover:text-brand-700 dark:hover:text-brand-200 transition-colors text-xs font-medium"
         >
           ✓
         </button>

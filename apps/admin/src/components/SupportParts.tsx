@@ -129,11 +129,11 @@ export function InboxItem({
           <p className="mt-0.5 text-xs font-medium text-brand-600 dark:text-brand-300 truncate">{c.organization.name}</p>
         )}
         {c.lastMessage && !compact && (
-          <p className="mt-0.5 text-xs text-brand-500 dark:text-brand-400 truncate">
+          <p className="mt-0.5 text-xs text-brand-600 dark:text-brand-400 truncate">
             <span className="font-medium">{c.lastMessage.authorName}:</span> {c.lastMessage.preview}
           </p>
         )}
-        <div className="mt-1 flex items-center gap-2 text-[0.7rem] text-brand-400 dark:text-brand-500">
+        <div className="mt-1 flex items-center gap-2 text-[0.7rem] text-brand-600 dark:text-brand-400">
           <StatusPill status={c.status} />
           <ResolutionBadge resolution={c.resolution} status={c.status} />
           <span>{relTime(c.lastMessageAt)}</span>
@@ -248,16 +248,16 @@ export function GroupedInbox({
               </svg>
               <span className="flex-1 min-w-0 truncate text-xs font-semibold text-brand-800 dark:text-brand-100">
                 {o.name}
-                <span className="ml-1.5 font-mono font-normal text-brand-400 dark:text-brand-500">{o.id}</span>
+                <span className="ml-1.5 font-mono font-normal text-brand-600 dark:text-brand-400">{o.id}</span>
               </span>
-              <span className="text-[0.7rem] text-brand-500 dark:text-brand-400">{o.count}</span>
+              <span className="text-[0.7rem] text-brand-600 dark:text-brand-400">{o.count}</span>
               <CountBadge n={o.unread} />
             </button>
             {isOpen &&
               o.users.map((u) => (
                 <div key={u.key}>
                   <div
-                    className={`flex items-center gap-2 ${pad} py-1 bg-brand-50 dark:bg-brand-950/60 border-y border-brand-100 dark:border-brand-800 text-[0.7rem] text-brand-500 dark:text-brand-400`}
+                    className={`flex items-center gap-2 ${pad} py-1 bg-brand-50 dark:bg-brand-950/60 border-y border-brand-100 dark:border-brand-800 text-[0.7rem] text-brand-600 dark:text-brand-400`}
                     title={u.email ?? undefined}
                   >
                     <span className="flex-1 min-w-0 truncate font-semibold">{u.label}</span>

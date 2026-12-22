@@ -1,8 +1,8 @@
 export type AppStatus = "idle" | "building" | "live" | "failed" | "stopped";
 export type DeploymentStatus = "queued" | "building" | "live" | "failed";
 export type UserRole = "user" | "admin" | "superadmin";
-export type UserStatus = "active" | "suspended";
-export type OrganizationStatus = "active" | "suspended";
+export type UserStatus = "active" | "suspended" | "pending";
+export type OrganizationStatus = "active" | "suspended" | "pending";
 export type AppSource = "git" | "upload";
 export type AppType = "static" | "node" | "fullstack" | "nodered";
 
@@ -15,13 +15,30 @@ export interface Organization {
   createdAt: string;
 }
 
+export type OrgRole = "owner" | "admin" | "member";
+
+/** A person in the signed-in user's organization (Team page). */
+export interface TeamMember {
+  id: string;
+  username: string;
+  email: string;
+  role: UserRole;
+  orgRole: OrgRole;
+  status: UserStatus;
+  createdAt: string;
+}
+
 export interface User {
   id: string;
   organizationId: string;
   username: string;
   email: string;
   role: UserRole;
+  /** Role inside the organization: owners and admins manage its users. */
+  orgRole?: OrgRole;
   status: UserStatus;
+  /** Set when someone else chose the password (e.g. added by an org admin). */
+  mustChangePassword?: boolean;
   // Saved light/dark preference; null = not chosen (falls back to the OS).
   theme?: "light" | "dark" | null;
   createdAt: string;
@@ -40,6 +57,8 @@ export interface Quota {
 
 export interface App {
   id: string;
+  /** Node-RED apps: who manages editor logins (the org's Node-RED admin add-on, or the app). */
+  noderedLogins?: "addon" | "app";
   projectId: string;
   name: string;
   type: AppType;

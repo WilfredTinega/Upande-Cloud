@@ -2,6 +2,7 @@ import { FormEvent, useState } from "react";
 import type { Organization, User } from "../types";
 import { adminApi } from "../lib/api";
 import { Select } from "./Select";
+import { PasswordInput } from "./PasswordInput";
 
 interface Props {
   user: User;
@@ -72,7 +73,7 @@ export function EditUserModal({ user, orgs, onClose, onSaved }: Props) {
 
   return (
     <div
-      className="fixed inset-0 z-40 flex items-center justify-center bg-black/40 p-4"
+      className="fixed inset-0 z-[110] flex items-center justify-center bg-black/40 p-4"
       onMouseDown={onClose}
     >
       <div
@@ -131,8 +132,7 @@ export function EditUserModal({ user, orgs, onClose, onSaved }: Props) {
                 <label className="text-sm font-medium text-brand-700 dark:text-brand-300">
                   New password
                 </label>
-                <input
-                  type="password"
+                <PasswordInput
                   value={password}
                   autoComplete="new-password"
                   placeholder="Leave blank to keep current password"
@@ -146,8 +146,7 @@ export function EditUserModal({ user, orgs, onClose, onSaved }: Props) {
                   <label className="text-sm font-medium text-brand-700 dark:text-brand-300">
                     Confirm new password
                   </label>
-                  <input
-                    type="password"
+                  <PasswordInput
                     value={confirmPassword}
                     autoComplete="new-password"
                     onChange={(e) => setConfirmPassword(e.target.value)}

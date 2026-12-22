@@ -119,7 +119,7 @@ function Key({ color, line }: { color: string; line?: boolean }) {
 export function UptimeLegend({ dark }: { dark: boolean }) {
   const c = chartColors(dark);
   return (
-    <div className="flex items-center gap-4 text-xs text-brand-500 dark:text-brand-400">
+    <div className="flex items-center gap-4 text-xs text-brand-600 dark:text-brand-400">
       <span className="inline-flex items-center gap-1.5"><Key color={c.up} /> Up</span>
       <span className="inline-flex items-center gap-1.5"><Key color={c.down} /> Down</span>
       <span className="inline-flex items-center gap-1.5"><Key color={c.none} /> No data</span>
@@ -309,7 +309,7 @@ export function RangeTabs({ value, onChange }: { value: UptimeRange; onChange: (
           className={`px-3 py-1 text-xs font-medium rounded transition-colors ${
             value === r
               ? "bg-white dark:bg-brand-800 text-brand-900 dark:text-brand-50 shadow-sm"
-              : "text-brand-500 dark:text-brand-400 hover:text-brand-800 dark:hover:text-brand-200"
+              : "text-brand-600 dark:text-brand-400 hover:text-brand-800 dark:hover:text-brand-200"
           }`}
         >
           {r}
@@ -468,7 +468,7 @@ export function SiteLegend({
             aria-pressed={on}
             title={!on && full ? `Up to ${MAX_SERIES} sites at a time` : undefined}
             className={`inline-flex items-center gap-1.5 rounded px-1 -mx-1 transition-opacity disabled:cursor-not-allowed ${
-              on ? "text-brand-700 dark:text-brand-200" : "text-brand-400 dark:text-brand-500 opacity-60"
+              on ? "text-brand-700 dark:text-brand-200" : "text-brand-600 dark:text-brand-400 opacity-60"
             }`}
           >
             <Key color={on && s.slot != null ? seriesColor(s.slot, dark) : c.none} line />

@@ -67,7 +67,10 @@ export interface NodeRedUserSpec {
 // Username/permission are validated/whitelisted by the caller; the bcrypt hash
 // is `$2…`-safe. We still JSON.stringify every value so nothing can break out
 // of the JS string literal.
-export function renderNodeRedSettings(users: NodeRedUserSpec[]): string {
+// With `sharedAuth` (the organization's Node-RED admin add-on is on) the editor
+// logins come from the add-on's shared users.json through its adminAuth module,
+// mounted read-only at /auth; the per-app users are not used.
+export function renderNodeRedSettings(users: NodeRedUserSpec[], opts: { sharedAuth?: boolean } = {}): string {
   const userObjects = users
     .map(
       (u) =>
@@ -77,7 +80,10 @@ export function renderNodeRedSettings(users: NodeRedUserSpec[]): string {
     )
     .join(',\n');
 
-  const adminAuth = users.length
+  const adminAuth = opts.sharedAuth
+    ? `
+  adminAuth: require('/auth/adminAuth.js'),`
+    : users.length
     ? `
   adminAuth: {
     type: 'credentials',

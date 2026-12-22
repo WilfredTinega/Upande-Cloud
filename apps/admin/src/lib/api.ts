@@ -78,9 +78,25 @@ export async function streamUrl(path: string): Promise<string> {
   return url.toString();
 }
 
+// Chrome cancels in-flight requests when the host's network changes (e.g.
+// Docker adding or removing a container): "Failed to fetch". Requests that are
+// safe to repeat (GET/HEAD/PUT/DELETE) are sent again a few times.
+async function fetchWithRetry(url: string, init: RequestInit): Promise<Response> {
+  const method = (init.method ?? "GET").toUpperCase();
+  const retries = ["GET", "HEAD", "PUT", "DELETE"].includes(method) ? 3 : 0;
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await fetch(url, init);
+    } catch (err) {
+      if (attempt >= retries || !(err instanceof TypeError)) throw err;
+      await new Promise((r) => setTimeout(r, 400 * (attempt + 1)));
+    }
+  }
+}
+
 export async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
   const token = getToken();
-  const res = await fetch(`${BASE}${path}`, {
+  const res = await fetchWithRetry(`${BASE}${path}`, {
     ...options,
     headers: {
       "Content-Type": "application/json",
@@ -159,6 +175,19 @@ export interface NetworkSettings {
   effectiveIp: string | null;
 }
 
+export type MailPasswordTarget = "mail-admin" | "webmail-admin" | "recovery";
+
+export interface MailStatus {
+  domain: string;
+  host: string;
+  adminUrl: string;
+  webmailUrl: string;
+  publicIp: string | null;
+  containers: { key: string; label: string; running: boolean; health: string | null; memoryBytes: number | null }[];
+  ports: { port: number; label: string; listening: boolean; public: boolean }[];
+  dns: { key: string; label: string; ok: boolean; type?: string; name?: string; expected?: string; found: string[] }[];
+}
+
 export const adminApi = {
   getUsers(): Promise<{ users: User[] }> {
     return request("/v1/admin/users");
@@ -170,6 +199,20 @@ export const adminApi = {
 
   unsuspendUser(id: string): Promise<{ user: User }> {
     return request(`/v1/admin/users/${id}/unsuspend`, { method: "POST" });
+  },
+
+  // Signed-up accounts / organizations wait for one of these.
+  approveUser(id: string): Promise<{ user: User }> {
+    return request(`/v1/admin/users/${id}/approve`, { method: "POST" });
+  },
+
+  // Used vs allocated per quota line.
+  getOrganizationUsage(id: string): Promise<{ usage: QuotaUsageLine[] }> {
+    return request(`/v1/admin/organizations/${id}/usage`);
+  },
+
+  approveOrganization(id: string): Promise<{ organization: Organization; approvedUsers: number }> {
+    return request(`/v1/admin/organizations/${id}/approve`, { method: "POST" });
   },
 
   updateUser(
@@ -209,6 +252,22 @@ export const adminApi = {
 
   getOrganizations(): Promise<{ organizations: AdminOrganization[] }> {
     return request("/v1/admin/organizations");
+  },
+
+  // Optional add-ons per organization (e.g. "nodered-admin").
+  getOrganizationAddons(id: string): Promise<{ addons: OrgAddon[] }> {
+    return request(`/v1/admin/organizations/${id}/addons`);
+  },
+
+  setOrganizationAddon(
+    id: string,
+    addon: string,
+    enabled: boolean,
+  ): Promise<{ ok: boolean; enabled: boolean; redeployed: number }> {
+    return request(`/v1/admin/organizations/${id}/addons/${addon}`, {
+      method: "PUT",
+      body: JSON.stringify({ enabled }),
+    });
   },
 
   createOrganization(payload: {
@@ -273,6 +332,17 @@ export const adminApi = {
     if (filters.appId) qs.set("appId", filters.appId);
     const suffix = qs.toString() ? `?${qs.toString()}` : "";
     return request(`/v1/admin/resources${suffix}`);
+  },
+
+  getMail(): Promise<MailStatus> {
+    return request("/v1/admin/mail");
+  },
+
+  setMailPassword(target: MailPasswordTarget, password: string): Promise<{ ok: boolean }> {
+    return request("/v1/admin/mail/password", {
+      method: "POST",
+      body: JSON.stringify({ target, password }),
+    });
   },
 
   getAuditLogs(): Promise<{ logs: AuditLog[] }> {
@@ -400,6 +470,19 @@ export const adminApi = {
     });
   },
 
+  // ---- Docker cleanup (superadmin) ----
+  scanCleanup(): Promise<CleanupScan> {
+    return request("/v1/admin/cleanup");
+  },
+
+  runCleanup(body: {
+    containerIds: string[];
+    pruneDanglingImages?: boolean;
+    pruneBuildCache?: boolean;
+  }): Promise<CleanupResult> {
+    return request("/v1/admin/cleanup", { method: "POST", body: JSON.stringify(body) });
+  },
+
   // ---- DNS (cross-tenant) ----
   listDnsZones(): Promise<AdminDnsZone[]> {
     return request("/v1/admin/dns/zones");
@@ -428,6 +511,32 @@ export interface OpsResult {
   command: string;
   output: string;
   exitCode: number;
+}
+
+// ---- Docker cleanup types ----
+export interface CleanupContainer {
+  id: string;
+  name: string;
+  image: string;
+  state: string;
+  status: string;
+  createdAt: string;
+  sizeBytes: number;
+  removable: boolean;
+  protectedReason: string | null;
+}
+
+export interface CleanupScan {
+  containers: CleanupContainer[];
+  danglingImages: { count: number; sizeBytes: number };
+  buildCache: { count: number; sizeBytes: number };
+}
+
+export interface CleanupResult {
+  removed: Array<{ id: string; name: string }>;
+  skipped: Array<{ id: string; name: string; reason: string }>;
+  failed: Array<{ id: string; name: string; error: string }>;
+  reclaimedBytes: number;
 }
 
 // ---- DNS types (admin / cross-tenant) ----
@@ -523,3 +632,20 @@ export const supportAdminApi = {
     return new EventSource(await streamUrl("/v1/admin/support/stream"));
   },
 };
+
+export interface OrgAddon {
+  key: string;
+  name: string;
+  description: string;
+  enabled: boolean;
+  url: string | null;
+}
+
+export interface QuotaUsageLine {
+  key: string;
+  label: string;
+  unit: "count" | "cores" | "bytes" | "minutes";
+  used: number;
+  /** null = no limit set. */
+  limit: number | null;
+}

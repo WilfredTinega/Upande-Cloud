@@ -34,6 +34,7 @@ import { DeployDto } from './dto/deploy.dto';
 import { CreateTokenDto } from './dto/create-token.dto';
 import { AddDomainDto } from './dto/add-domain.dto';
 import { SetDomainTargetDto } from './dto/set-domain-target.dto';
+import { SetAdminCredentialsDto } from './dto/admin-credentials.dto';
 import { ListDeploymentsQueryDto } from './dto/deployments.dto';
 import {
   AddNodeRedUserDto,
@@ -46,6 +47,33 @@ interface AuthUser {
   organizationId: string;
   role: string;
 }
+
+// Holds uploaded files in memory like multer's memoryStorage, but releases them
+// asynchronously. Multer frees already-received files one by one through
+// nested callbacks when a request fails part way (too many files, a file too
+// large); memoryStorage's synchronous callback turns that into recursion
+// thousands of frames deep, and a big folder overflowed the stack and took the
+// whole API down. Deferring each step keeps the stack flat, so the client
+// gets a normal 400/413 instead of a dropped connection.
+const uploadStorage = {
+  _handleFile(
+    _req: unknown,
+    file: { stream: NodeJS.ReadableStream },
+    cb: (err: Error | null, info?: { buffer: Buffer; size: number }) => void,
+  ) {
+    const chunks: Buffer[] = [];
+    file.stream.on('data', (chunk: Buffer) => chunks.push(chunk));
+    file.stream.on('error', (err: Error) => cb(err));
+    file.stream.on('end', () => {
+      const buffer = Buffer.concat(chunks);
+      cb(null, { buffer, size: buffer.length });
+    });
+  },
+  _removeFile(_req: unknown, file: { buffer?: Buffer }, cb: (err: Error | null) => void) {
+    delete file.buffer;
+    setImmediate(cb, null);
+  },
+};
 
 @Controller('apps')
 export class AppsController {
@@ -118,6 +146,23 @@ export class AppsController {
     return this.appsService.getAdminLogin(user.id, user.organizationId, id);
   }
 
+  // Administrator login of the deployed app (see AppsService.setAdminCredentials).
+  @Get(':id/admin-credentials')
+  @UseGuards(JwtAuthGuard)
+  adminCredentials(@CurrentUser() user: AuthUser, @Param('id') id: string) {
+    return this.appsService.getAdminCredentials(user.organizationId, id);
+  }
+
+  @Put(':id/admin-credentials')
+  @UseGuards(JwtAuthGuard)
+  setAdminCredentials(
+    @CurrentUser() user: AuthUser,
+    @Param('id') id: string,
+    @Body() dto: SetAdminCredentialsDto,
+  ) {
+    return this.appsService.setAdminCredentials(user.id, user.organizationId, id, dto);
+  }
+
   @Patch(':id')
   @UseGuards(JwtAuthGuard)
   updateApp(
@@ -151,7 +196,14 @@ export class AppsController {
   // multipart only preserves basenames otherwise.
   @Post(':id/upload')
   @UseGuards(JwtAuthGuard)
-  @UseInterceptors(FilesInterceptor('files', 5000, { limits: { fileSize: 100 * 1024 * 1024 } }))
+  @UseInterceptors(
+    // The cap sits in limits.files so multer answers "Too many files"; the
+    // field's own maxCount would report the vaguer "Unexpected field".
+    FilesInterceptor('files', undefined, {
+      storage: uploadStorage,
+      limits: { files: 5000, fileSize: 100 * 1024 * 1024 },
+    }),
+  )
   uploadSource(
     @CurrentUser() user: AuthUser,
     @Param('id') id: string,

@@ -45,7 +45,7 @@ export class DeployTokenGuard implements CanActivate {
       // never a short-lived stream ticket.
       if (
         user &&
-        user.status !== 'suspended' &&
+        user.status === 'active' &&
         (payload.tv ?? 0) === user.tokenVersion &&
         payload.typ !== 'stream'
       ) {

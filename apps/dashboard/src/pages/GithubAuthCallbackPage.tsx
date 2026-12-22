@@ -51,7 +51,7 @@ export function GithubAuthCallbackPage() {
           </button>
         </div>
       ) : (
-        <p className="text-sm text-brand-500 dark:text-brand-400">Signing you in with GitHub...</p>
+        <p className="text-sm text-brand-600 dark:text-brand-400">Signing you in with GitHub...</p>
       )}
     </div>
   );

@@ -9,6 +9,9 @@ export interface ModalProps {
   onClose: () => void;
   /** Max width utility class (default max-w-lg). */
   maxWidthClass?: string;
+  /** Id of an empty, centred box in the header row (between the title and
+   *  ✕) that the body can portal controls into. */
+  headerSlotId?: string;
 }
 
 /**
@@ -16,7 +19,7 @@ export interface ModalProps {
  * The body scrolls when it overflows the viewport. Shares the look of
  * ConfirmDialog so both read as the same component family.
  */
-export function Modal({ title, children, onClose, maxWidthClass = "max-w-lg" }: ModalProps) {
+export function Modal({ title, children, onClose, maxWidthClass = "max-w-lg", headerSlotId }: ModalProps) {
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
       if (e.key === "Escape") onClose();
@@ -27,7 +30,7 @@ export function Modal({ title, children, onClose, maxWidthClass = "max-w-lg" }: 
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/50 backdrop-blur-sm p-4 sm:p-8"
+      className="fixed inset-0 z-[110] flex items-start justify-center overflow-y-auto bg-black/50 backdrop-blur-sm p-4 sm:p-8"
       role="dialog"
       aria-modal="true"
       aria-label={title}
@@ -39,6 +42,7 @@ export function Modal({ title, children, onClose, maxWidthClass = "max-w-lg" }: 
       >
         <div className="flex items-center justify-between border-b border-brand-200 dark:border-brand-700 px-6 py-4">
           <h2 className="text-lg font-semibold text-brand-900 dark:text-brand-50">{title}</h2>
+          {headerSlotId && <div id={headerSlotId} className="flex flex-1 justify-center px-4" />}
           <button
             type="button"
             onClick={onClose}

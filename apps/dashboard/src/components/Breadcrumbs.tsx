@@ -1,4 +1,5 @@
 import { ReactNode, RefObject, useCallback, useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { Link } from "react-router-dom";
 
 export interface Crumb {
@@ -12,7 +13,7 @@ export interface Crumb {
 }
 
 const LINK =
-  "rounded px-1 -mx-1 text-brand-500 dark:text-brand-400 hover:text-brand-900 dark:hover:text-brand-50 hover:bg-brand-100 dark:hover:bg-brand-800 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500";
+  "rounded px-1 -mx-1 text-brand-600 dark:text-brand-400 hover:text-brand-900 dark:hover:text-brand-50 hover:bg-brand-100 dark:hover:bg-brand-800 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500";
 
 function Sep() {
   return (
@@ -23,10 +24,18 @@ function Sep() {
 }
 
 /** Clickable breadcrumb trail; the last crumb is the current page. */
-export function Breadcrumbs({ items, className = "" }: { items: Crumb[]; className?: string }) {
+export function Breadcrumbs({
+  items,
+  className = "",
+  size = "text-xs",
+}: {
+  items: Crumb[];
+  className?: string;
+  size?: string;
+}) {
   return (
     <nav aria-label="Breadcrumb" className={className}>
-      <ol className="flex flex-wrap items-center gap-1.5 text-xs">
+      <ol className={`flex flex-wrap items-center gap-1.5 ${size}`}>
         {items.map((c, i) => {
           const last = i === items.length - 1;
           const body = c.render ? (
@@ -54,6 +63,28 @@ export function Breadcrumbs({ items, className = "" }: { items: Crumb[]; classNa
       </ol>
     </nav>
   );
+}
+
+export const HOME_CRUMB: Crumb = {
+  label: (
+    <span className="inline-flex items-center" title="Home">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="h-4 w-4">
+        <path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1Z" />
+      </svg>
+      <span className="sr-only">Home</span>
+    </span>
+  ),
+  to: "/",
+};
+
+/** Id of the slot in the top bar (TopBar) that page breadcrumbs render into. */
+export const TOPBAR_CRUMBS_ID = "topbar-crumbs";
+
+/** A page's breadcrumb trail, shown in the top bar next to the title. */
+export function TopBarCrumbs({ items }: { items: Crumb[] }) {
+  const [target, setTarget] = useState<HTMLElement | null>(null);
+  useEffect(() => setTarget(document.getElementById(TOPBAR_CRUMBS_ID)), []);
+  return target ? createPortal(<Breadcrumbs items={[HOME_CRUMB, ...items]} size="text-sm" />, target) : null;
 }
 
 /**
@@ -166,7 +197,7 @@ export function SectionCrumb({
       {open && (
         <div
           role="menu"
-          className="absolute left-0 top-full mt-1 z-30 min-w-[11rem] max-h-72 overflow-y-auto rounded-lg border border-brand-200 dark:border-brand-700 bg-white dark:bg-brand-900 shadow-lg py-1"
+          className="absolute left-0 top-full mt-1 z-[130] min-w-[11rem] max-h-72 overflow-y-auto rounded-lg border border-brand-200 dark:border-brand-700 bg-white dark:bg-brand-900 shadow-lg py-1"
         >
           {sections.map((s) => (
             <button
@@ -188,4 +219,12 @@ export function SectionCrumb({
       )}
     </div>
   );
+}
+
+/** Any content in the top bar's breadcrumb slot (e.g. section tabs). */
+export function TopBarSlot({ children }: { children: ReactNode }) {
+  // Found on first render, so the slot never blinks empty between pages.
+  const [target, setTarget] = useState<HTMLElement | null>(() => document.getElementById(TOPBAR_CRUMBS_ID));
+  useEffect(() => setTarget(document.getElementById(TOPBAR_CRUMBS_ID)), []);
+  return target ? createPortal(children, target) : null;
 }

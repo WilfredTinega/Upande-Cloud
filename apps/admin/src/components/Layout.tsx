@@ -17,11 +17,13 @@ const NAV_ITEMS: NavItem[] = [
   { label: "Metrics", to: "/metrics" },
   { label: "Resources", to: "/resources" },
   { label: "Users", to: "/users" },
-  { label: "Organizations", to: "/organizations" },
+  { label: "Companies", to: "/organizations" },
   { label: "Apps", to: "/apps" },
   { label: "DNS", to: "/dns" },
+  { label: "Mail", to: "/mail" },
   { label: "Root Access", to: "/root-access", superadminOnly: true },
   { label: "Zone CLI", to: "/zone-cli", superadminOnly: true },
+  { label: "Cleanup", to: "/cleanup", superadminOnly: true },
   { label: "Errors", to: "/errors" },
   { label: "Audit", to: "/audit" },
   { label: "Support", to: "/support" },
@@ -51,7 +53,7 @@ export function Layout() {
             title={collapsed ? "Expand sidebar" : "Collapse sidebar"}
             aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
             aria-expanded={!collapsed}
-            className="absolute top-1/2 -right-3 -translate-y-1/2 z-20 h-6 w-6 rounded-full border border-brand-200 dark:border-brand-700 bg-white dark:bg-brand-900 text-brand-500 dark:text-brand-400 shadow-sm flex items-center justify-center hover:bg-brand-100 dark:hover:bg-brand-800 hover:text-brand-800 dark:hover:text-brand-200 transition-colors"
+            className="absolute top-1/2 -right-3 -translate-y-1/2 z-20 h-6 w-6 rounded-full border border-brand-200 dark:border-brand-700 bg-white dark:bg-brand-900 text-brand-600 dark:text-brand-400 shadow-sm flex items-center justify-center hover:bg-brand-100 dark:hover:bg-brand-800 hover:text-brand-800 dark:hover:text-brand-200 transition-colors"
           >
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className={`h-3.5 w-3.5 transition-transform ${collapsed ? "rotate-180" : ""}`}>
               <path d="m15 18-6-6 6-6" />

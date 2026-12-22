@@ -117,7 +117,7 @@ export function DnsPage() {
         <h1 className="text-xl font-semibold text-brand-900 dark:text-brand-50">
           DNS
         </h1>
-        <p className="text-sm text-brand-500 dark:text-brand-400 mt-1">
+        <p className="text-sm text-brand-600 dark:text-brand-400 mt-1">
           Host your domain's DNS on our nameservers. Point your registrar's NS
           records at the nameservers shown for each zone.
           {quota?.enabled && (
@@ -175,7 +175,7 @@ export function DnsPage() {
               ))}
             </div>
           ) : zones.length === 0 ? (
-            <p className="text-sm text-brand-400 dark:text-brand-500">
+            <p className="text-sm text-brand-600 dark:text-brand-400">
               No zones yet. Add a domain above to get started.
             </p>
           ) : (
@@ -211,7 +211,7 @@ export function DnsPage() {
               onDeleteZone={() => deleteZone(selectedZone.name)}
             />
           ) : (
-            <div className="text-center py-16 text-brand-400 dark:text-brand-500 text-sm">
+            <div className="text-center py-16 text-brand-600 dark:text-brand-400 text-sm">
               Select a zone to manage its records.
             </div>
           )}
@@ -299,7 +299,7 @@ function ZoneRecords({
           <h2 className="text-lg font-semibold text-brand-900 dark:text-brand-50 font-mono truncate">
             {zone.name}
           </h2>
-          <p className="text-xs text-brand-500 dark:text-brand-400 mt-1">
+          <p className="text-xs text-brand-600 dark:text-brand-400 mt-1">
             Delegate at your registrar — set these nameservers:{" "}
             <span className="font-mono text-brand-700 dark:text-brand-200">
               {zone.nameservers.join(", ")}
@@ -317,7 +317,7 @@ function ZoneRecords({
         className="bg-white dark:bg-brand-900 rounded-lg border border-brand-200 dark:border-brand-700 p-3 mb-3 shrink-0 flex flex-wrap items-end gap-2"
       >
         <label className="flex flex-col gap-1">
-          <span className="text-xs text-brand-500 dark:text-brand-400">Name</span>
+          <span className="text-xs text-brand-600 dark:text-brand-400">Name</span>
           <input
             className={`${inputCls} w-28`}
             value={name}
@@ -326,7 +326,7 @@ function ZoneRecords({
           />
         </label>
         <label className="flex flex-col gap-1">
-          <span className="text-xs text-brand-500 dark:text-brand-400">Type</span>
+          <span className="text-xs text-brand-600 dark:text-brand-400">Type</span>
           <Select
             className={`${inputCls} w-24`}
             value={type}
@@ -340,7 +340,7 @@ function ZoneRecords({
           </Select>
         </label>
         <label className="flex flex-col gap-1">
-          <span className="text-xs text-brand-500 dark:text-brand-400">TTL</span>
+          <span className="text-xs text-brand-600 dark:text-brand-400">TTL</span>
           <input
             type="number"
             min={60}
@@ -351,7 +351,7 @@ function ZoneRecords({
           />
         </label>
         <label className="flex flex-col gap-1 flex-1 min-w-[200px]">
-          <span className="text-xs text-brand-500 dark:text-brand-400">
+          <span className="text-xs text-brand-600 dark:text-brand-400">
             Value(s) — one per line
           </span>
           <input
@@ -379,7 +379,7 @@ function ZoneRecords({
       ) : (
         <div className="bg-white dark:bg-brand-900 rounded-lg border border-brand-200 dark:border-brand-700 overflow-y-auto min-h-0 flex-1">
           <table className="w-full text-sm">
-            <thead className="sticky top-0 bg-white dark:bg-brand-900 text-left text-xs text-brand-500 dark:text-brand-400 border-b border-brand-200 dark:border-brand-700">
+            <thead className="sticky top-0 bg-white dark:bg-brand-900 text-left text-xs text-brand-600 dark:text-brand-400 border-b border-brand-200 dark:border-brand-700">
               <tr>
                 <th className="px-3 py-2 font-medium">Name</th>
                 <th className="px-3 py-2 font-medium">Type</th>
@@ -399,7 +399,7 @@ function ZoneRecords({
                       {r.type}
                     </span>
                   </td>
-                  <td className="px-3 py-2 text-brand-500 dark:text-brand-400">
+                  <td className="px-3 py-2 text-brand-600 dark:text-brand-400">
                     {r.ttl}
                   </td>
                   <td className="px-3 py-2 font-mono text-xs text-brand-700 dark:text-brand-200 break-all">
@@ -407,7 +407,7 @@ function ZoneRecords({
                   </td>
                   <td className="px-3 py-2 text-right">
                     {r.managed ? (
-                      <span className="text-xs text-brand-400 dark:text-brand-500">
+                      <span className="text-xs text-brand-600 dark:text-brand-400">
                         managed
                       </span>
                     ) : (

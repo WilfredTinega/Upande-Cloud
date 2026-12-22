@@ -51,8 +51,8 @@ export function FrameworkDetectCard({
       <div className="flex flex-wrap items-center justify-between gap-2">
         <span className="text-sm text-brand-800 dark:text-brand-100">
           Detected <strong>{d.framework.name}</strong>
-          {d.hasDockerfile && <span className="ml-1.5 text-xs text-brand-500 dark:text-brand-400">· Dockerfile</span>}
-          {d.usesDatabase && <span className="ml-1.5 text-xs text-brand-500 dark:text-brand-400">· database</span>}
+          {d.hasDockerfile && <span className="ml-1.5 text-xs text-brand-600 dark:text-brand-400">· Dockerfile</span>}
+          {d.usesDatabase && <span className="ml-1.5 text-xs text-brand-600 dark:text-brand-400">· database</span>}
         </span>
         {onApply && (
           <button
@@ -69,7 +69,7 @@ export function FrameworkDetectCard({
           .filter(([, v]) => v)
           .map(([k, v]) => (
             <div key={k} className="flex gap-1">
-              <dt className="text-brand-500 dark:text-brand-400">{k}</dt>
+              <dt className="text-brand-600 dark:text-brand-400">{k}</dt>
               <dd className="font-mono text-brand-800 dark:text-brand-200">{v}</dd>
             </div>
           ))}

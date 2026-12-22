@@ -78,7 +78,7 @@ function ResolutionCard({
         : "bg-brand-100 text-brand-500 dark:bg-brand-800 dark:text-brand-400";
   return (
     <div className="self-center w-full max-w-sm rounded-lg border border-brand-200 dark:border-brand-700 bg-white dark:bg-brand-900 px-4 py-3 flex flex-col gap-2.5 text-center">
-      <span className="text-xs text-brand-500 dark:text-brand-400">
+      <span className="text-xs text-brand-600 dark:text-brand-400">
         <span className="font-medium text-brand-700 dark:text-brand-300">{m.authorName}</span>
         {" · "}
         <time dateTime={m.createdAt} title={d.toLocaleString()}>
@@ -232,7 +232,7 @@ export function SupportThread({
         className="flex-1 min-h-0 overflow-y-auto px-5 py-4 flex flex-col gap-3"
       >
         {messages.length === 0 && (
-          <p className="m-auto text-sm text-brand-400 dark:text-brand-500">No messages yet.</p>
+          <p className="m-auto text-sm text-brand-600 dark:text-brand-400">No messages yet.</p>
         )}
         {messages.map((m) => {
           const d = new Date(m.createdAt);
@@ -242,7 +242,7 @@ export function SupportThread({
           return (
             <div key={m.id} className="flex flex-col">
               {showDay && (
-                <div className="my-2 flex items-center gap-3 text-[0.7rem] font-medium uppercase tracking-wide text-brand-400 dark:text-brand-500">
+                <div className="my-2 flex items-center gap-3 text-[0.7rem] font-medium uppercase tracking-wide text-brand-600 dark:text-brand-400">
                   <span className="flex-1 h-px bg-brand-100 dark:bg-brand-800" />
                   {day}
                   <span className="flex-1 h-px bg-brand-100 dark:bg-brand-800" />
@@ -251,7 +251,7 @@ export function SupportThread({
               {m.kind === "resolution_request" ? (
                 <ResolutionCard m={m} outcome={outcomes.get(m.id) ?? "none"} onAnswer={onAnswer} />
               ) : m.kind === "resolution_answer" ? (
-                <div className="self-center flex items-center gap-1.5 text-xs text-brand-500 dark:text-brand-400">
+                <div className="self-center flex items-center gap-1.5 text-xs text-brand-600 dark:text-brand-400">
                   <span
                     className={`w-1.5 h-1.5 rounded-full ${m.answer ? "bg-green-500" : "bg-amber-500"}`}
                     aria-hidden="true"
@@ -266,7 +266,7 @@ export function SupportThread({
                 </div>
               ) : (
               <div className={`flex flex-col max-w-[75%] ${m.mine ? "self-end items-end" : "self-start items-start"}`}>
-                <span className="mb-1 text-xs text-brand-500 dark:text-brand-400">
+                <span className="mb-1 text-xs text-brand-600 dark:text-brand-400">
                   <span className="font-medium text-brand-700 dark:text-brand-300">{m.authorName}</span>
                   {" · "}
                   <time dateTime={m.createdAt} title={d.toLocaleString()}>
@@ -291,7 +291,7 @@ export function SupportThread({
 
       <div className="shrink-0 border-t border-brand-200 dark:border-brand-700 px-5 py-3">
         {closed ? (
-          <div className="text-sm text-brand-500 dark:text-brand-400">{closedNote ?? "This conversation is closed."}</div>
+          <div className="text-sm text-brand-600 dark:text-brand-400">{closedNote ?? "This conversation is closed."}</div>
         ) : (
           <>
             <div className="flex items-end gap-2">
@@ -318,7 +318,7 @@ export function SupportThread({
             <div className="mt-1.5 flex items-center justify-between text-xs">
               <span className="text-red-600 dark:text-red-400">{sendError}</span>
               {draft.length > MESSAGE_MAX - 500 && (
-                <span className={over ? "text-red-600 dark:text-red-400" : "text-brand-400 dark:text-brand-500"}>
+                <span className={over ? "text-red-600 dark:text-red-400" : "text-brand-600 dark:text-brand-400"}>
                   {draft.length}/{MESSAGE_MAX}
                 </span>
               )}
@@ -341,7 +341,7 @@ function MuteToggle() {
       title={muted ? "Unmute message sound" : "Mute message sound"}
       aria-label={muted ? "Unmute message sound" : "Mute message sound"}
       aria-pressed={muted}
-      className="shrink-0 p-1.5 rounded text-brand-500 dark:text-brand-400 hover:bg-brand-100 dark:hover:bg-brand-800 hover:text-brand-800 dark:hover:text-brand-200 transition-colors"
+      className="shrink-0 p-1.5 rounded text-brand-600 dark:text-brand-400 hover:bg-brand-100 dark:hover:bg-brand-800 hover:text-brand-800 dark:hover:text-brand-200 transition-colors"
     >
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="w-4 h-4">
         <path d="M11 5 6 9H2v6h4l5 4V5Z" />

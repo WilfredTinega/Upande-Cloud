@@ -81,7 +81,7 @@ export function SearchSelect({
         onClick={() => setOpen((o) => !o)}
         className={`${controlClass} flex items-center gap-2 w-56 text-left`}
       >
-        <span className={`flex-1 truncate ${isPlaceholder ? "text-brand-400 dark:text-brand-500" : ""}`}>
+        <span className={`flex-1 truncate ${isPlaceholder ? "text-brand-600 dark:text-brand-400" : ""}`}>
           {label}
         </span>
         {selected ? (
@@ -98,7 +98,7 @@ export function SearchSelect({
             ✕
           </span>
         ) : (
-          <span className="shrink-0 text-brand-400 dark:text-brand-500">▾</span>
+          <span className="shrink-0 text-brand-600 dark:text-brand-400">▾</span>
         )}
       </button>
 
@@ -119,13 +119,13 @@ export function SearchSelect({
               <button
                 type="button"
                 onClick={() => select("")}
-                className="w-full text-left px-3 py-2 text-sm text-brand-500 dark:text-brand-400 hover:bg-brand-50 dark:hover:bg-brand-700/50"
+                className="w-full text-left px-3 py-2 text-sm text-brand-600 dark:text-brand-400 hover:bg-brand-50 dark:hover:bg-brand-700/50"
               >
                 {allLabel}
               </button>
             </li>
             {filtered.length === 0 && (
-              <li className="px-3 py-2 text-sm text-brand-400 dark:text-brand-500">
+              <li className="px-3 py-2 text-sm text-brand-600 dark:text-brand-400">
                 No matches.
               </li>
             )}
@@ -140,7 +140,7 @@ export function SearchSelect({
                 >
                   <div className="text-brand-800 dark:text-brand-100 truncate">{o.label}</div>
                   {o.sublabel && (
-                    <div className="text-xs text-brand-500 dark:text-brand-400 truncate">{o.sublabel}</div>
+                    <div className="text-xs text-brand-600 dark:text-brand-400 truncate">{o.sublabel}</div>
                   )}
                 </button>
               </li>

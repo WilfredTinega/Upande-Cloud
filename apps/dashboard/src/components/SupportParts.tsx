@@ -217,7 +217,7 @@ export function NewConversationForm({
           className={`${inputCls} resize-none max-h-48 overflow-y-auto`}
         />
         {!compact && (
-          <span className="self-end text-xs text-brand-400 dark:text-brand-500">
+          <span className="self-end text-xs text-brand-600 dark:text-brand-400">
             {body.length}/{MESSAGE_MAX}
           </span>
         )}

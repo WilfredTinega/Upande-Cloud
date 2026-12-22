@@ -8,6 +8,7 @@ import { map } from 'rxjs/operators';
 const SECRET_KEYS = new Set([
   'webhookSecret', // App: HMAC key for GitHub push webhooks
   'noderedAdminPasswordEnc', // App: encrypted Node-RED admin password
+  'adminPasswordEnc', // App: encrypted administrator password (other app types)
   'passwordHash', // User / NodeRedUser / PreviewProtection hashes
   'dbPasswordEnc', // Preview throwaway DB password
   'passwordEnc', // AppDatabase password

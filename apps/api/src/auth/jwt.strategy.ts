@@ -15,7 +15,7 @@ export interface JwtPayload {
   // Session generation (User.tokenVersion); a password change/reset bumps it.
   tv?: number;
   // "stream" = short-lived ticket for EventSource URLs (see AuthService).
-  typ?: 'stream';
+  typ?: 'stream' | 'unlock';
 }
 
 @Injectable()
@@ -41,6 +41,11 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
 
   async validate(req: Request, payload: JwtPayload) {
     const fromHeader = /^Bearer\s/i.test(req.headers?.authorization ?? '');
+    // Unlock tokens (see AuthService.unlock) only accompany a session; they
+    // never sign anyone in.
+    if (payload.typ === 'unlock') {
+      throw new UnauthorizedException({ code: 'UNAUTHORIZED', message: 'Unlock tokens are not session tokens' });
+    }
     if (payload.typ === 'stream') {
       // Tickets only open read-only streams, never act as a bearer token.
       if (fromHeader || req.method !== 'GET') {
@@ -71,6 +76,9 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
 
     if (record.status === 'suspended') {
       throw new UnauthorizedException({ code: 'UNAUTHORIZED', message: 'Account suspended' });
+    }
+    if (record.status === 'pending') {
+      throw new UnauthorizedException({ code: 'ACCOUNT_PENDING', message: 'Account waiting for approval' });
     }
 
     // Signed out by a password change / reset (older session generation).

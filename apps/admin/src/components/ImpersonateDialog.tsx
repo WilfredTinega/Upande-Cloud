@@ -1,5 +1,6 @@
 import { FormEvent, useEffect, useState } from "react";
 import { adminApi } from "../lib/api";
+import { PasswordInput } from "./PasswordInput";
 
 export interface ImpersonateTarget {
   id: string;
@@ -64,7 +65,7 @@ export function ImpersonateDialog({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
+      className="fixed inset-0 z-[110] flex items-center justify-center bg-black/40 p-4"
       role="dialog"
       aria-modal="true"
       aria-label={`Impersonate ${name}`}
@@ -80,7 +81,7 @@ export function ImpersonateDialog({
             Impersonate {name}
           </h2>
           {target.username && (
-            <p className="text-sm text-brand-500 dark:text-brand-400">{target.email}</p>
+            <p className="text-sm text-brand-600 dark:text-brand-400">{target.email}</p>
           )}
         </div>
         <div className="flex flex-col gap-1.5">
@@ -101,7 +102,7 @@ export function ImpersonateDialog({
             placeholder="e.g. Investigating the failed deploy reported in support"
             className="px-3 py-2 rounded border border-brand-300 dark:border-brand-600 bg-white dark:bg-brand-800 text-brand-900 dark:text-brand-50 text-sm placeholder-brand-400 dark:placeholder-brand-500 resize-none focus:outline-none focus:ring-2 focus:ring-brand-500 disabled:opacity-50 transition-colors"
           />
-          <p className="text-xs text-brand-400 dark:text-brand-500">
+          <p className="text-xs text-brand-600 dark:text-brand-400">
             {name} will see this and your name in a notification.
           </p>
         </div>
@@ -112,9 +113,8 @@ export function ImpersonateDialog({
           >
             Your password
           </label>
-          <input
+          <PasswordInput
             id="impersonate-password"
-            type="password"
             autoComplete="current-password"
             value={password}
             onChange={(e) => setPassword(e.target.value)}

@@ -1,8 +1,8 @@
 export type AppStatus = "idle" | "building" | "live" | "failed" | "stopped";
 export type DeploymentStatus = "queued" | "building" | "live" | "failed";
 export type UserRole = "user" | "admin" | "superadmin";
-export type UserStatus = "active" | "suspended";
-export type OrganizationStatus = "active" | "suspended";
+export type UserStatus = "active" | "suspended" | "pending";
+export type OrganizationStatus = "active" | "suspended" | "pending";
 export type AppSource = "git" | "upload";
 export type AppType = "static" | "node" | "fullstack" | "nodered";
 
@@ -24,6 +24,8 @@ export interface Organization {
 export interface AdminOrganization extends Organization {
   quota?: Quota | null;
   counts?: { users: number; projects: number; apps: number };
+  /** Add-ons switched on for the organization. */
+  addons?: { key: string; name: string }[];
 }
 
 export interface User {
@@ -319,7 +321,7 @@ export interface AdminSupportStreamEvent {
 // The admin's OWN notifications (GET /v1/notifications) — support messages.
 export interface OwnNotification {
   id: string;
-  type: "account_impersonated" | "deployment_failed" | "support_message";
+  type: "account_impersonated" | "deployment_failed" | "support_message" | "signup_pending";
   message: string;
   metadata?: Record<string, unknown>;
   readAt?: string | null;

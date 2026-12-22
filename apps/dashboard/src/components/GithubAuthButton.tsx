@@ -49,7 +49,7 @@ export function GithubAuthButton({ mode, prepare, onError, hint }: Props) {
     <>
       <div className="flex items-center gap-3 my-4" aria-hidden="true">
         <div className="h-px flex-1 bg-brand-200 dark:bg-brand-700" />
-        <span className="text-xs uppercase tracking-wide text-brand-400 dark:text-brand-500">or</span>
+        <span className="text-xs uppercase tracking-wide text-brand-600 dark:text-brand-400">or</span>
         <div className="h-px flex-1 bg-brand-200 dark:bg-brand-700" />
       </div>
       <button
@@ -68,7 +68,7 @@ export function GithubAuthButton({ mode, prepare, onError, hint }: Props) {
             : "Sign in with GitHub"}
       </button>
       {hint && (
-        <p className="mt-2 text-xs text-center text-brand-500 dark:text-brand-400">{hint}</p>
+        <p className="mt-2 text-xs text-center text-brand-600 dark:text-brand-400">{hint}</p>
       )}
     </>
   );

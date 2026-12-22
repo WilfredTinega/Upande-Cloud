@@ -3,6 +3,7 @@ import { adminApi, type AdminDnsZone, type DnsRecord } from "../lib/api";
 import { useToast } from "../context/ToastContext";
 import { PageHeader } from "../components/PageHeader";
 import { Skeleton, SkeletonRows } from "../components/Skeleton";
+import { useLiveReload } from "../lib/useLiveReload";
 
 /**
  * Platform-admin DNS view (cross-tenant). Lists every hosted zone across all
@@ -19,8 +20,8 @@ export function DnsPage() {
   const [selected, setSelected] = useState<string | null>(null);
   const [query, setQuery] = useState("");
 
-  const load = useCallback(() => {
-    setLoading(true);
+  const load = useCallback((silent = false) => {
+    if (!silent) setLoading(true);
     adminApi
       .listDnsZones()
       .then((z) => {
@@ -28,19 +29,17 @@ export function DnsPage() {
         setSelected((curr) => curr ?? (z[0]?.name ?? null));
       })
       .catch((err: unknown) =>
-        setLoadError(err instanceof Error ? err.message : "Failed to load zones"),
+        !silent && setLoadError(err instanceof Error ? err.message : "Failed to load zones"),
       )
       .finally(() => setLoading(false));
   }, []);
 
-  useEffect(() => {
-    load();
-  }, [load]);
+  useLiveReload((silent) => load(silent));
 
   const deleteZone = async (name: string) => {
     if (
       !confirm(
-        `Delete zone ${name} and all its records from the platform? This affects the owning organization and cannot be undone.`,
+        `Delete zone ${name} and all its records from the platform? This affects the owning company and cannot be undone.`,
       )
     )
       return;
@@ -71,7 +70,7 @@ export function DnsPage() {
       <PageHeader
         title="DNS"
         actions={
-          <span className="text-sm text-brand-500 dark:text-brand-400">
+          <span className="text-sm text-brand-600 dark:text-brand-400">
             {zones.length} zone{zones.length === 1 ? "" : "s"} across all orgs
           </span>
         }
@@ -94,7 +93,7 @@ export function DnsPage() {
           <Skeleton className="flex-1 rounded-lg" />
         </div>
       ) : zones.length === 0 ? (
-        <div className="mt-6 px-4 py-10 text-center text-brand-400 dark:text-brand-500">
+        <div className="mt-6 px-4 py-10 text-center text-brand-600 dark:text-brand-400">
           No hosted DNS zones yet.
         </div>
       ) : (
@@ -103,7 +102,7 @@ export function DnsPage() {
           <div className="w-80 shrink-0 flex flex-col min-h-0">
             <input
               className="w-full mb-3 px-3 py-2 rounded border border-brand-200 dark:border-brand-700 bg-white dark:bg-brand-900 text-sm text-brand-900 dark:text-brand-50 focus:outline-none focus:ring-2 focus:ring-brand-400"
-              placeholder="Filter by domain or organization…"
+              placeholder="Filter by domain or company…"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
             />
@@ -126,14 +125,14 @@ export function DnsPage() {
                         </span>
                       )}
                     </div>
-                    <div className="text-xs text-brand-400 dark:text-brand-500 truncate">
+                    <div className="text-xs text-brand-600 dark:text-brand-400 truncate">
                       {z.organizationName}
                     </div>
                   </button>
                 </li>
               ))}
               {filtered.length === 0 && (
-                <li className="px-3 py-4 text-sm text-brand-400 dark:text-brand-500">
+                <li className="px-3 py-4 text-sm text-brand-600 dark:text-brand-400">
                   No zones match “{query}”.
                 </li>
               )}
@@ -149,7 +148,7 @@ export function DnsPage() {
                 onDelete={() => deleteZone(selectedZone.name)}
               />
             ) : (
-              <div className="text-center py-16 text-brand-400 dark:text-brand-500 text-sm">
+              <div className="text-center py-16 text-brand-600 dark:text-brand-400 text-sm">
                 Select a zone to view its records.
               </div>
             )}
@@ -193,7 +192,7 @@ function ZoneDetail({
           <h2 className="text-lg font-semibold text-brand-900 dark:text-brand-50 font-mono truncate">
             {zone.name}
           </h2>
-          <p className="text-xs text-brand-500 dark:text-brand-400 mt-1">
+          <p className="text-xs text-brand-600 dark:text-brand-400 mt-1">
             Owner:{" "}
             <span className="text-brand-700 dark:text-brand-200">
               {zone.organizationName}
@@ -225,7 +224,7 @@ function ZoneDetail({
       ) : (
         <div className="bg-white dark:bg-brand-900 rounded-lg border border-brand-200 dark:border-brand-700 overflow-y-auto min-h-0 flex-1">
           <table className="w-full text-sm">
-            <thead className="sticky top-0 bg-white dark:bg-brand-900 text-left text-xs text-brand-500 dark:text-brand-400 border-b border-brand-200 dark:border-brand-700">
+            <thead className="sticky top-0 bg-white dark:bg-brand-900 text-left text-xs text-brand-600 dark:text-brand-400 border-b border-brand-200 dark:border-brand-700">
               <tr>
                 <th className="px-3 py-2 font-medium">Name</th>
                 <th className="px-3 py-2 font-medium">Type</th>
@@ -244,12 +243,12 @@ function ZoneDetail({
                       {r.type}
                     </span>
                     {r.managed && (
-                      <span className="ml-2 text-xs text-brand-400 dark:text-brand-500">
+                      <span className="ml-2 text-xs text-brand-600 dark:text-brand-400">
                         managed
                       </span>
                     )}
                   </td>
-                  <td className="px-3 py-2 text-brand-500 dark:text-brand-400">
+                  <td className="px-3 py-2 text-brand-600 dark:text-brand-400">
                     {r.ttl}
                   </td>
                   <td className="px-3 py-2 font-mono text-xs text-brand-700 dark:text-brand-200 break-all">
@@ -261,7 +260,7 @@ function ZoneDetail({
                 <tr>
                   <td
                     colSpan={4}
-                    className="px-3 py-6 text-center text-brand-400 dark:text-brand-500"
+                    className="px-3 py-6 text-center text-brand-600 dark:text-brand-400"
                   >
                     No records in this zone.
                   </td>

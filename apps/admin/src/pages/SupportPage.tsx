@@ -108,7 +108,7 @@ export function SupportPage() {
         actions={
           <>
             {unreadTotal > 0 && (
-              <span className="text-sm text-brand-500 dark:text-brand-400">{unreadTotal} unread</span>
+              <span className="text-sm text-brand-600 dark:text-brand-400">{unreadTotal} unread</span>
             )}
             <Select
               value={statusFilter}
@@ -144,10 +144,10 @@ export function SupportPage() {
             <Select
               value={orgFilter}
               onChange={(e) => setOrgFilter(e.target.value)}
-              title="Filter by organization"
+              title="Filter by company"
               className={selectCls}
             >
-              <option value="">All organizations</option>
+              <option value="">All companies</option>
               {orgs.map(([id, name]) => (
                 <option key={id} value={id}>
                   {name}
@@ -177,7 +177,7 @@ export function SupportPage() {
               ))}
             </div>
           ) : visible.length === 0 ? (
-            <p className="px-4 py-8 text-sm text-center text-brand-400 dark:text-brand-500">No conversations.</p>
+            <p className="px-4 py-8 text-sm text-center text-brand-600 dark:text-brand-400">No conversations.</p>
           ) : (
             <GroupedInbox conversations={visible} selectedId={selectedId} onSelect={(id) => select(id)} />
           )}
@@ -186,7 +186,7 @@ export function SupportPage() {
         {/* Thread */}
         <div className="flex-1 min-w-0 rounded-lg border border-brand-200 dark:border-brand-700 bg-white dark:bg-brand-900 overflow-hidden">
           {!selectedId ? (
-            <div className="h-full flex items-center justify-center p-6 text-sm text-brand-400 dark:text-brand-500">
+            <div className="h-full flex items-center justify-center p-6 text-sm text-brand-600 dark:text-brand-400">
               Select a conversation.
             </div>
           ) : loading || (!thread && !error) ? (
@@ -223,7 +223,7 @@ export function SupportPage() {
                         {thread.conversation.title}
                       </h2>
                     </div>
-                    <p className="text-xs text-brand-400 dark:text-brand-500 truncate">
+                    <p className="text-xs text-brand-600 dark:text-brand-400 truncate">
                       {thread.conversation.organization.name} ({thread.conversation.organization.id})
                       {thread.conversation.createdBy
                         ? ` · ${thread.conversation.createdBy.username} <${thread.conversation.createdBy.email}>`

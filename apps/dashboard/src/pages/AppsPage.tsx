@@ -295,8 +295,9 @@ export function AppsPage() {
       </Drawer>
 
       {createOpen && (
-        <Modal title="New App" onClose={closeCreate} maxWidthClass="max-w-3xl">
+        <Modal title="New App" onClose={closeCreate} maxWidthClass="max-w-3xl" headerSlotId="new-app-header">
           <CreateAppForm
+            headerSlotId="new-app-header"
             onCreated={(app) => {
               setCreateOpen(false);
               navigate(`/apps/${app.id}`);
@@ -327,7 +328,7 @@ export function AppsPage() {
       )}
 
       {!loading && !error && apps.length === 0 && (
-        <div className="text-center py-16 text-brand-400 dark:text-brand-500">
+        <div className="text-center py-16 text-brand-600 dark:text-brand-400">
           <p className="text-sm">No apps yet. Create your first app to get started.</p>
         </div>
       )}
@@ -337,17 +338,17 @@ export function AppsPage() {
           <table className="w-full text-sm">
             <thead className="sticky top-0 z-10 bg-white dark:bg-brand-900">
               <tr className="border-b border-brand-200 dark:border-brand-700">
-                <th className="text-left px-4 py-3 text-xs font-semibold text-brand-500 dark:text-brand-400 uppercase tracking-wider">Name</th>
-                <th className="text-left px-4 py-3 text-xs font-semibold text-brand-500 dark:text-brand-400 uppercase tracking-wider">Subdomain</th>
-                <th className="text-left px-4 py-3 text-xs font-semibold text-brand-500 dark:text-brand-400 uppercase tracking-wider">Type</th>
-                <th className="text-left px-4 py-3 text-xs font-semibold text-brand-500 dark:text-brand-400 uppercase tracking-wider">Status</th>
-                <th className="text-left px-4 py-3 text-xs font-semibold text-brand-500 dark:text-brand-400 uppercase tracking-wider">Created on</th>
+                <th className="text-left px-4 py-3 text-xs font-semibold text-brand-600 dark:text-brand-400 uppercase tracking-wider">Name</th>
+                <th className="text-left px-4 py-3 text-xs font-semibold text-brand-600 dark:text-brand-400 uppercase tracking-wider">Subdomain</th>
+                <th className="text-left px-4 py-3 text-xs font-semibold text-brand-600 dark:text-brand-400 uppercase tracking-wider">Type</th>
+                <th className="text-left px-4 py-3 text-xs font-semibold text-brand-600 dark:text-brand-400 uppercase tracking-wider">Status</th>
+                <th className="text-left px-4 py-3 text-xs font-semibold text-brand-600 dark:text-brand-400 uppercase tracking-wider">Created on</th>
               </tr>
             </thead>
             <tbody>
               {visibleApps.length === 0 && (
                 <tr>
-                  <td colSpan={5} className="px-4 py-8 text-center text-brand-400 dark:text-brand-500">
+                  <td colSpan={5} className="px-4 py-8 text-center text-brand-600 dark:text-brand-400">
                     No apps match this filter.
                   </td>
                 </tr>
@@ -362,12 +363,12 @@ export function AppsPage() {
                   ].join(" ")}
                 >
                   <td className="px-4 py-3 font-medium text-brand-900 dark:text-brand-50">{app.name}</td>
-                  <td className="px-4 py-3 text-brand-500 dark:text-brand-400 font-mono text-xs">{app.subdomain}</td>
+                  <td className="px-4 py-3 text-brand-600 dark:text-brand-400 font-mono text-xs">{app.subdomain}</td>
                   <td className="px-4 py-3 text-brand-600 dark:text-brand-400">{app.type}</td>
                   <td className="px-4 py-3">
                     <span className={statusBadge(app.status)}>{app.status}</span>
                   </td>
-                  <td className="px-4 py-3 text-brand-500 dark:text-brand-400 tabular-nums whitespace-nowrap">
+                  <td className="px-4 py-3 text-brand-600 dark:text-brand-400 tabular-nums whitespace-nowrap">
                     {app.createdAt ? new Date(app.createdAt).toLocaleString() : "—"}
                   </td>
                 </tr>

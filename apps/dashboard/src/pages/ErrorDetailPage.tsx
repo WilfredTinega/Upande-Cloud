@@ -8,7 +8,7 @@ import {
 } from "../lib/notifications";
 import { DeployLogView } from "../components/DeployLog";
 import { Skeleton } from "../components/Skeleton";
-import { Breadcrumbs } from "../components/Breadcrumbs";
+import { TopBarCrumbs } from "../components/Breadcrumbs";
 import type { Notification } from "../types";
 
 interface DeploymentLog {
@@ -107,7 +107,7 @@ export function ErrorDetailPage() {
 
   return (
     <div className="max-w-4xl">
-      <Breadcrumbs
+      <TopBarCrumbs
         items={[
           { label: "Errors", to: "/errors" },
           ...(appId ? [{ label: appName ?? "App", to: `/apps/${appId}` }] : []),
@@ -115,13 +115,13 @@ export function ErrorDetailPage() {
         ]}
       />
 
-      <div className="mt-3 flex items-start gap-3">
+      <div className="flex items-start gap-3">
         <span className="mt-1.5 shrink-0 w-2.5 h-2.5 rounded-full bg-red-600" aria-hidden />
         <div className="min-w-0">
           <h1 className="text-xl font-semibold text-brand-900 dark:text-brand-50 break-words">
             {notificationTitle(notification)}
           </h1>
-          <p className="text-sm text-brand-500 dark:text-brand-400 mt-0.5">{when}</p>
+          <p className="text-sm text-brand-600 dark:text-brand-400 mt-0.5">{when}</p>
         </div>
       </div>
 
@@ -185,7 +185,7 @@ function Field({
 }) {
   return (
     <div>
-      <dt className="text-xs font-semibold text-brand-400 dark:text-brand-500 uppercase tracking-wider mb-0.5">
+      <dt className="text-xs font-semibold text-brand-600 dark:text-brand-400 uppercase tracking-wider mb-0.5">
         {label}
       </dt>
       <dd
@@ -198,5 +198,5 @@ function Field({
 }
 
 function BackLink() {
-  return <Breadcrumbs items={[{ label: "Errors", to: "/errors" }, { label: "Details" }]} />;
+  return <TopBarCrumbs items={[{ label: "Errors", to: "/errors" }, { label: "Details" }]} />;
 }

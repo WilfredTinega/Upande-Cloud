@@ -1,4 +1,5 @@
 import { useEffect } from "react";
+import { createPortal } from "react-dom";
 
 export interface ConfirmDialogProps {
   /** Heading. */
@@ -48,9 +49,11 @@ export function ConfirmDialog({
     ? "bg-red-600 text-white hover:bg-red-700"
     : "bg-brand-700 dark:bg-brand-200 text-white dark:text-brand-900 hover:bg-brand-800 dark:hover:bg-brand-100";
 
-  return (
+  // Rendered on <body> so no scrolling or positioned parent (e.g. a side pane)
+  // can push it out of the window.
+  return createPortal(
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
+      className="fixed inset-0 z-[110] flex items-center justify-center bg-black/40 p-4"
       role="dialog"
       aria-modal="true"
       aria-label={title}
@@ -88,6 +91,7 @@ export function ConfirmDialog({
           </button>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }

@@ -1,6 +1,7 @@
 import { FormEvent, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { authApi } from "../lib/api";
+import { PasswordInput } from "../components/PasswordInput";
 
 export function ResetPasswordPage() {
   const [params] = useSearchParams();
@@ -41,7 +42,7 @@ export function ResetPasswordPage() {
       <div className="w-full max-w-sm">
         <div className="mb-8 text-center">
           <h1 className="text-2xl font-bold text-brand-900 dark:text-brand-50">Set a new password</h1>
-          <p className="mt-1 text-sm text-brand-500 dark:text-brand-400">
+          <p className="mt-1 text-sm text-brand-600 dark:text-brand-400">
             Choose a new password for your account.
           </p>
         </div>
@@ -65,9 +66,8 @@ export function ResetPasswordPage() {
                 <label htmlFor="password" className="text-sm font-medium text-brand-700 dark:text-brand-300">
                   New password
                 </label>
-                <input
+                <PasswordInput
                   id="password"
-                  type="password"
                   required
                   autoComplete="new-password"
                   value={password}
@@ -81,9 +81,8 @@ export function ResetPasswordPage() {
                 <label htmlFor="confirm" className="text-sm font-medium text-brand-700 dark:text-brand-300">
                   Confirm password
                 </label>
-                <input
+                <PasswordInput
                   id="confirm"
-                  type="password"
                   required
                   autoComplete="new-password"
                   value={confirm}
@@ -110,7 +109,7 @@ export function ResetPasswordPage() {
           )}
         </div>
 
-        <p className="mt-4 text-center text-sm text-brand-500 dark:text-brand-400">
+        <p className="mt-4 text-center text-sm text-brand-600 dark:text-brand-400">
           <Link to="/login" className="text-brand-700 dark:text-brand-300 font-medium hover:underline">
             Back to sign in
           </Link>

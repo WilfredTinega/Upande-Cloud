@@ -190,7 +190,7 @@ export function DeployLogView({
 
   if (lines.length === 0) {
     return (
-      <div className="rounded-lg bg-brand-950 border border-brand-800 p-4 font-mono text-xs text-brand-500">
+      <div className="rounded-lg bg-brand-950 border border-brand-800 p-4 font-mono text-xs text-brand-400">
         No log output was captured (logs are kept for a limited time after a
         deploy finishes).
       </div>

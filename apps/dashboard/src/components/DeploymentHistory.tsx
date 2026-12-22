@@ -64,9 +64,9 @@ export function triggerLabel(d: DeploymentHistoryItem): string {
 }
 
 const TH =
-  "text-left px-4 py-3 text-xs font-semibold text-brand-500 dark:text-brand-400 uppercase tracking-wider whitespace-nowrap";
+  "text-left px-4 py-3 text-xs font-semibold text-brand-600 dark:text-brand-400 uppercase tracking-wider whitespace-nowrap";
 
-const PAGE = 20;
+const PAGE = 10;
 
 /**
  * Deploy history for an app: every deployment with status, commit, branch,
@@ -116,15 +116,23 @@ export function DeploymentHistory({
   const [error, setError] = useState<string | null>(null);
   const [loadingMore, setLoadingMore] = useState(false);
   const [logFor, setLogFor] = useState<DeploymentHistoryItem | null>(null);
+  // Page shown (0 = newest). Older pages are fetched the first time they open.
+  const [page, setPage] = useState(0);
 
-  // (Re)load the first page. Older pages loaded via "Load more" are dropped on
-  // refresh so the list never shows stale rows.
+  // (Re)load the newest page. Older pages already fetched are kept (minus any
+  // rows the new first page now holds), so paging back and forth stays put.
   const refresh = useCallback(() => {
     return appsApi
       .listDeployments(appId, { take: PAGE })
       .then((res) => {
-        setItems(res.deployments);
-        setNextCursor(res.nextCursor);
+        setItems((prev) => {
+          if (!prev || prev.length <= PAGE) {
+            setNextCursor(res.nextCursor);
+            return res.deployments;
+          }
+          const fresh = new Set(res.deployments.map((d) => d.id));
+          return [...res.deployments, ...prev.slice(PAGE).filter((d) => !fresh.has(d.id))];
+        });
         setError(null);
       })
       .catch((err: unknown) =>
@@ -142,6 +150,15 @@ export function DeploymentHistory({
     const handle = setInterval(() => void refresh(), 5000);
     return () => clearInterval(handle);
   }, [inFlight, refresh]);
+
+  const loaded = items?.length ?? 0;
+  const pageItems = items?.slice(page * PAGE, page * PAGE + PAGE) ?? [];
+  const hasNext = loaded > (page + 1) * PAGE || !!nextCursor;
+
+  async function goNext() {
+    if (loaded <= (page + 1) * PAGE) await loadMore();
+    setPage((p) => p + 1);
+  }
 
   async function loadMore() {
     if (!nextCursor) return;
@@ -167,11 +184,11 @@ export function DeploymentHistory({
   }
 
   if (error && !items) {
-    return <p className="text-sm text-red-500 dark:text-red-400">{error}</p>;
+    return <p className="text-sm text-red-600 dark:text-red-400">{error}</p>;
   }
 
   if (!items || items.length === 0) {
-    return <p className="text-sm text-brand-400 dark:text-brand-500">No deployments yet.</p>;
+    return <p className="text-sm text-brand-600 dark:text-brand-400">No deployments yet.</p>;
   }
 
 
@@ -191,12 +208,12 @@ export function DeploymentHistory({
             </tr>
           </thead>
           <tbody>
-            {items.map((d, idx) => {
+            {pageItems.map((d, idx) => {
               const started = d.startedAt ?? d.createdAt;
               return (
                 <tr
                   key={d.id}
-                  className={idx < items.length - 1 ? "border-b border-brand-100 dark:border-brand-800" : ""}
+                  className={idx < pageItems.length - 1 ? "border-b border-brand-100 dark:border-brand-800" : ""}
                 >
                   <td className="px-4 py-3 whitespace-nowrap">
                     <span className={deployStatusBadge(d.status)}>{d.status}</span>
@@ -214,7 +231,7 @@ export function DeploymentHistory({
                         </span>
                         {d.commitMessage && (
                           <span
-                            className="text-xs text-brand-500 dark:text-brand-400 truncate"
+                            className="text-xs text-brand-600 dark:text-brand-400 truncate"
                             title={d.commitMessage}
                           >
                             {d.commitMessage.split("\n")[0]}
@@ -222,7 +239,7 @@ export function DeploymentHistory({
                         )}
                       </div>
                     ) : (
-                      <span className="text-xs text-brand-400 dark:text-brand-500">—</span>
+                      <span className="text-xs text-brand-600 dark:text-brand-400">—</span>
                     )}
                   </td>
                   <td className="px-4 py-3 font-mono text-xs text-brand-600 dark:text-brand-400 whitespace-nowrap">
@@ -231,20 +248,20 @@ export function DeploymentHistory({
                   <td className="px-4 py-3 text-xs text-brand-600 dark:text-brand-400 whitespace-nowrap">
                     {triggerLabel(d)}
                     {d.rollbackOf && (
-                      <span className="block text-[11px] text-brand-400 dark:text-brand-500">
+                      <span className="block text-[11px] text-brand-600 dark:text-brand-400">
                         of {d.rollbackOf.commitSha ? d.rollbackOf.commitSha.slice(0, 7) : d.rollbackOf.id.slice(0, 8)}
                       </span>
                     )}
                   </td>
                   <td
-                    className="px-4 py-3 text-xs text-brand-500 dark:text-brand-400 whitespace-nowrap"
+                    className="px-4 py-3 text-xs text-brand-600 dark:text-brand-400 whitespace-nowrap"
                     title={`Started ${new Date(started).toLocaleString()}${
                       d.finishedAt ? `\nFinished ${new Date(d.finishedAt).toLocaleString()}` : ""
                     }`}
                   >
                     {relativeTime(started)}
                   </td>
-                  <td className="px-4 py-3 text-xs text-brand-500 dark:text-brand-400 tabular-nums whitespace-nowrap">
+                  <td className="px-4 py-3 text-xs text-brand-600 dark:text-brand-400 tabular-nums whitespace-nowrap">
                     {d.status === "queued" || d.status === "building" ? "…" : formatDuration(d.durationMs)}
                   </td>
                   <td className="px-4 py-3 text-right whitespace-nowrap">
@@ -278,15 +295,32 @@ export function DeploymentHistory({
           </tbody>
         </table>
       </div>
-      {error && <p className="mt-2 text-xs text-red-500 dark:text-red-400">{error}</p>}
-      {nextCursor && (
-        <div className="mt-3 flex justify-center">
+      {error && <p className="mt-2 text-xs text-red-600 dark:text-red-400">{error}</p>}
+      {(page > 0 || hasNext) && (
+        <div className="mt-3 flex items-center justify-end gap-2 text-xs text-brand-600 dark:text-brand-400">
+          <span className="tabular-nums">
+            {page * PAGE + 1}–{page * PAGE + pageItems.length}
+            {nextCursor ? "" : ` of ${loaded}`}
+          </span>
           <button
-            onClick={() => void loadMore()}
-            disabled={loadingMore}
-            className="px-3 py-1.5 rounded border border-brand-300 dark:border-brand-600 text-brand-600 dark:text-brand-400 text-xs font-medium hover:bg-brand-50 dark:hover:bg-brand-800 disabled:opacity-50 transition-colors"
+            type="button"
+            onClick={() => setPage((p) => Math.max(0, p - 1))}
+            disabled={page === 0}
+            aria-label="Previous page"
+            title="Previous page"
+            className="inline-flex h-7 w-7 items-center justify-center rounded border border-brand-300 dark:border-brand-600 text-brand-600 dark:text-brand-400 hover:bg-brand-50 dark:hover:bg-brand-800 disabled:opacity-40 transition-colors"
           >
-            {loadingMore ? "Loading…" : "Load older deployments"}
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="h-4 w-4"><path d="m15 18-6-6 6-6" /></svg>
+          </button>
+          <button
+            type="button"
+            onClick={() => void goNext()}
+            disabled={!hasNext || loadingMore}
+            aria-label="Next page"
+            title="Next page"
+            className="inline-flex h-7 w-7 items-center justify-center rounded border border-brand-300 dark:border-brand-600 text-brand-600 dark:text-brand-400 hover:bg-brand-50 dark:hover:bg-brand-800 disabled:opacity-40 transition-colors"
+          >
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="h-4 w-4"><path d="m9 18 6-6-6-6" /></svg>
           </button>
         </div>
       )}

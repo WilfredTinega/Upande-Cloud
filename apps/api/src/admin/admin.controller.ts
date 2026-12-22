@@ -14,6 +14,8 @@ import { UpdateNetworkSettingsDto } from './dto/update-network-settings.dto';
 import { CreateAgentTokenDto } from './dto/create-agent-token.dto';
 import { DnsService } from '../dns/dns.service';
 import { OpsService, ZoneCommandKey } from './ops.service';
+import { DockerCleanupService } from './docker-cleanup.service';
+import { DockerCleanupDto } from './dto/docker-cleanup.dto';
 import { BulkMigrateDto } from './dto/bulk-migrate.dto';
 import { ImpersonateUserDto } from './dto/impersonate-user.dto';
 import * as path from 'path';
@@ -33,6 +35,7 @@ export class AdminController {
     private readonly adminService: AdminService,
     private readonly dns: DnsService,
     private readonly ops: OpsService,
+    private readonly cleanup: DockerCleanupService,
   ) {}
 
   // ---- Platform ops (zone CLI) — superadmin only -------------------------
@@ -50,6 +53,20 @@ export class AdminController {
     @Param('key') key: ZoneCommandKey,
   ) {
     return this.ops.runCommand(actor.id, key);
+  }
+
+  // ---- Docker cleanup (stopped containers, dangling images, build cache) --
+
+  @Get('cleanup')
+  @Roles('superadmin')
+  scanDockerCleanup() {
+    return this.cleanup.scan();
+  }
+
+  @Post('cleanup')
+  @Roles('superadmin')
+  runDockerCleanup(@CurrentUser() actor: AuthUser, @Body() body: DockerCleanupDto) {
+    return this.cleanup.clean(actor.id, body);
   }
 
   // ---- DNS (cross-tenant) ------------------------------------------------
@@ -77,6 +94,22 @@ export class AdminController {
   @Post('users/:id/suspend')
   suspendUser(@CurrentUser() actor: AuthUser, @Param('id') id: string) {
     return this.adminService.suspendUser(actor.id, id);
+  }
+
+  @Post('users/:id/approve')
+  approveUser(@CurrentUser() actor: AuthUser, @Param('id') id: string) {
+    return this.adminService.approveUser(actor.id, id);
+  }
+
+  // Used vs allocated, per quota line, for one company.
+  @Get('organizations/:id/usage')
+  getOrganizationUsage(@Param('id') id: string) {
+    return this.adminService.getOrganizationUsage(id);
+  }
+
+  @Post('organizations/:id/approve')
+  approveOrganization(@CurrentUser() actor: AuthUser, @Param('id') id: string) {
+    return this.adminService.approveOrganization(actor.id, id);
   }
 
   @Post('users/:id/unsuspend')

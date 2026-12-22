@@ -11,7 +11,10 @@ FROM node:24-bookworm-slim AS build
 WORKDIR /app
 
 COPY package.json package-lock.json* ./
-RUN npm install
+# BuildKit cache mount: keeps npm's download cache on the build host between
+# builds, so a dependency change only fetches what's new. Not baked into the image.
+RUN --mount=type=cache,target=/root/.npm \
+    npm install --prefer-offline --no-audit --no-fund
 COPY . .
 RUN npm run build
 

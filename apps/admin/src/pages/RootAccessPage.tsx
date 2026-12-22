@@ -32,7 +32,7 @@ function Section({
         {title}
       </h2>
       {description && (
-        <p className="mt-0.5 text-sm text-brand-500 dark:text-brand-400">{description}</p>
+        <p className="mt-0.5 text-sm text-brand-600 dark:text-brand-400">{description}</p>
       )}
       <div className="mt-4">{children}</div>
     </section>
@@ -142,7 +142,7 @@ export function RootAccessPage() {
             <div>
               <label
                 htmlFor="migrate-type"
-                className="block text-xs uppercase tracking-wide text-brand-400 dark:text-brand-500 mb-1.5"
+                className="block text-xs uppercase tracking-wide text-brand-600 dark:text-brand-400 mb-1.5"
               >
                 Scope
               </label>
@@ -169,7 +169,7 @@ export function RootAccessPage() {
                 ? "Queueing…"
                 : `Patch & migrate ${eligibleCount} site${eligibleCount === 1 ? "" : "s"}`}
             </button>
-            <span className="text-xs text-brand-500 dark:text-brand-400">
+            <span className="text-xs text-brand-600 dark:text-brand-400">
               {eligibleCount === 0
                 ? "No sites to rebuild."
                 : `${eligibleCount} site${eligibleCount === 1 ? "" : "s"} ready`}
@@ -182,7 +182,7 @@ export function RootAccessPage() {
                 <span className="text-brand-700 dark:text-brand-300">
                   <span className="font-semibold tabular-nums">{migrateResult.queued}</span> queued
                 </span>
-                <span className="text-brand-500 dark:text-brand-400">
+                <span className="text-brand-600 dark:text-brand-400">
                   <span className="font-semibold tabular-nums">{migrateResult.skipped}</span> skipped
                 </span>
                 {migrateResult.failed > 0 && (
@@ -190,7 +190,7 @@ export function RootAccessPage() {
                     <span className="font-semibold tabular-nums">{migrateResult.failed}</span> failed
                   </span>
                 )}
-                <span className="text-brand-400 dark:text-brand-500">
+                <span className="text-brand-600 dark:text-brand-400">
                   {migrateResult.total} total in scope
                 </span>
               </div>
@@ -207,11 +207,11 @@ export function RootAccessPage() {
 
               {migrateResult.skippedSites.length > 0 && (
                 <details className="mt-3">
-                  <summary className="cursor-pointer text-xs text-brand-500 dark:text-brand-400 hover:text-brand-700 dark:hover:text-brand-200">
+                  <summary className="cursor-pointer text-xs text-brand-600 dark:text-brand-400 hover:text-brand-700 dark:hover:text-brand-200">
                     {migrateResult.skippedSites.length} skipped site
                     {migrateResult.skippedSites.length === 1 ? "" : "s"}
                   </summary>
-                  <ul className="mt-2 space-y-1 text-xs text-brand-500 dark:text-brand-400">
+                  <ul className="mt-2 space-y-1 text-xs text-brand-600 dark:text-brand-400">
                     {migrateResult.skippedSites.map((s) => (
                       <li key={s.appId}>
                         {s.name} — {s.reason}
@@ -221,7 +221,7 @@ export function RootAccessPage() {
                 </details>
               )}
 
-              <p className="mt-3 text-xs text-brand-400 dark:text-brand-500">
+              <p className="mt-3 text-xs text-brand-600 dark:text-brand-400">
                 Track progress per site on the Apps page or the Metrics queue depth.
               </p>
             </div>

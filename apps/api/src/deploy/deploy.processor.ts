@@ -10,6 +10,9 @@ import { LogStoreService } from './log-store.service';
 import { DEPLOY_QUEUE } from './deploy.constants';
 import { decrypt } from '../common/encrypt.util';
 import { effectiveEnvVars } from '../common/env-scope.util';
+import { detectAdminPasswordEnvKey } from '../common/admin-env-detect.util';
+import { noderedAdminFor, noderedInstanceKey, writeNoderedInstances } from '../addons/nodered-admin.util';
+import { demuxDockerLogs } from '../common/docker-logs.util';
 import { isAllowedRepoUrl } from '../common/repo-url.util';
 import { applyPreviewAuth, withRetryMiddleware } from '../common/preview-auth.util';
 import {
@@ -142,7 +145,7 @@ export class DeployProcessor extends WorkerHost {
       where: { id: appId },
       include: {
         envVars: true,
-        project: { select: { userId: true } },
+        project: { select: { userId: true, organizationId: true } },
         customDomains: { where: { status: 'verified' } },
         noderedUsers: { orderBy: { createdAt: 'asc' } },
       },
@@ -279,6 +282,13 @@ export class DeployProcessor extends WorkerHost {
         }
         this.debug(deploymentId, `cloned files: ${this.listDir(workDir)}`);
         await this.recordCommit(deploymentId, workDir);
+        // Which env var the code reads its admin password from (app page →
+        // admin password). Production source only; best-effort.
+        if (!preview) {
+          await this.prisma.app
+            .update({ where: { id: app.id }, data: { adminPasswordEnvKey: detectAdminPasswordEnvKey(workDir) } })
+            .catch(() => undefined);
+        }
         await this.stageOk(deploymentId, currentStage, cloneStart);
         // GitHub-connected apps: commit status "pending" (+ PR comment for
         // previews). Best-effort — never fails the deploy.
@@ -291,7 +301,8 @@ export class DeployProcessor extends WorkerHost {
         await this.stageStart(deploymentId, currentStage);
         const srcDir = appUploadDir(app.id);
         if (!fs.existsSync(srcDir) || fs.readdirSync(srcDir).length === 0) {
-          throw new Error(
+          // Retrying can't make files appear: fail once, without the retry loop.
+          throw new DeployAbortError(
             'No uploaded files found for this app. Upload your code folder, then deploy.',
           );
         }
@@ -479,18 +490,29 @@ export class DeployProcessor extends WorkerHost {
             deploymentId,
             `Writing settings.js to the /data volume (${volume})`,
           );
-          await this.info(
-            deploymentId,
-            `Applying adminAuth for ${app.noderedUsers.length} editor account(s): ${
-              app.noderedUsers.map((u) => u.username).join(', ') || '(none)'
-            }`,
-          );
+          // Organization's Node-RED admin add-on on: logins come from its
+          // shared users.json (mounted read-only) instead of per-app accounts.
+          const shared = preview ? null : await noderedAdminFor(this.prisma, app.project.organizationId);
+          if (shared) {
+            await this.info(deploymentId, 'Editor logins: managed by the company\'s Node-RED admin');
+            extraBinds.push(`${shared.authVolume}:/auth:ro`);
+            envList.push(`NODERED_INSTANCE=${noderedInstanceKey(app.subdomain)}`);
+            await writeNoderedInstances(this.docker, this.prisma, app.project.organizationId);
+          } else {
+            await this.info(
+              deploymentId,
+              `Applying adminAuth for ${app.noderedUsers.length} editor account(s): ${
+                app.noderedUsers.map((u) => u.username).join(', ') || '(none)'
+              }`,
+            );
+          }
           const settings = renderNodeRedSettings(
             app.noderedUsers.map((u) => ({
               username: u.username,
               passwordHash: u.passwordHash,
               permission: u.permission,
             })),
+            { sharedAuth: !!shared },
           );
           await this.writeNodeRedSettings(deploymentId, volume, settings);
           extraBinds.push(`${volume}:${NODERED_DATA_DIR}`);
@@ -498,10 +520,12 @@ export class DeployProcessor extends WorkerHost {
             deploymentId,
             'Flows, nodes and credentials persist in this volume across redeploys',
           );
-          await this.info(
-            deploymentId,
-            `Node-RED ready with ${app.noderedUsers.length} editor account(s)`,
-          );
+          if (!shared) {
+            await this.info(
+              deploymentId,
+              `Node-RED ready with ${app.noderedUsers.length} editor account(s)`,
+            );
+          }
           await this.stageOk(deploymentId, currentStage, cfgStart);
         } catch (nrErr: unknown) {
           const reason = nrErr instanceof Error ? nrErr.message : String(nrErr);
@@ -557,6 +581,16 @@ export class DeployProcessor extends WorkerHost {
           `Routing custom domains: ${app.customDomains.map((d) => d.domain).join(', ')}`,
         );
       }
+      // Images with their own HEALTHCHECK (Node-RED's, for one) are not routed
+      // by Traefik until Docker reports them healthy, and Docker's default
+      // first check runs only after 30s — the app showed as live while its
+      // site answered 404 for half a minute. Check every 3s instead (the
+      // image's own test command is kept).
+      const imageHealthcheck = await this.docker
+        .getImage(imageTag)
+        .inspect()
+        .then((i) => !!i.Config?.Healthcheck?.Test?.length && i.Config.Healthcheck.Test[0] !== 'NONE')
+        .catch(() => false);
       // No host ports are published for any app type — Traefik reaches every
       // container over the upande_net network and routes the subdomain to it.
       const createApp = (name: string) =>
@@ -564,6 +598,9 @@ export class DeployProcessor extends WorkerHost {
           Image: imageTag,
           name,
           Labels: labels,
+          ...(imageHealthcheck
+            ? { Healthcheck: { Interval: 3_000_000_000, Timeout: 10_000_000_000, Retries: 3 } }
+            : {}),
           HostConfig: {
             NetworkMode: networkMode,
             // Auto-restart crashed apps (APP_RESTART_POLICY, default
@@ -607,6 +644,7 @@ export class DeployProcessor extends WorkerHost {
           await next.start();
           const post = await this.waitHealthy(deploymentId, next, networkMode, containerPort, health);
           if (!post.ok) throw new DeployAbortError(`Health check failed — ${post.reason}`);
+          if (imageHealthcheck) await this.waitDockerHealthy(deploymentId, next);
         } catch (err) {
           await next.remove({ force: true }).catch(() => undefined);
           await this.info(deploymentId, 'New version is unhealthy — removed it; the previous version kept serving');
@@ -655,6 +693,7 @@ export class DeployProcessor extends WorkerHost {
           if (!post.ok) {
             throw new DeployAbortError(`Health check failed after the swap — ${post.reason}`);
           }
+          if (imageHealthcheck) await this.waitDockerHealthy(deploymentId, container);
         } catch (swapErr: unknown) {
           // The swap failed. Bring the previous container back so the site stays
           // up, then rethrow so the deployment is recorded as failed.
@@ -836,6 +875,27 @@ export class DeployProcessor extends WorkerHost {
   // Start the new image as an unrouted candidate container, wait for it to be
   // healthy, then remove it. Throws (non-retryable) if it never gets healthy;
   // the live container is never touched here.
+  // For images with a HEALTHCHECK: wait until Docker reports the container
+  // healthy (Traefik only routes healthy containers), plus Traefik's ~2s event
+  // throttle, so the app is reachable by the time it is marked live.
+  private async waitDockerHealthy(deploymentId: string, container: Docker.Container): Promise<void> {
+    const deadline = Date.now() + 90_000;
+    for (;;) {
+      const state = await container.inspect().then((i) => i.State).catch(() => null);
+      const status = state?.Health?.Status;
+      if (status === 'healthy') break;
+      if (status === 'unhealthy' || !state?.Running) {
+        throw new DeployAbortError(`Container reported ${status ?? 'stopped'} by its own health check`);
+      }
+      if (Date.now() > deadline) {
+        throw new DeployAbortError('Container did not report healthy within 90s');
+      }
+      await new Promise((r) => setTimeout(r, 1000));
+    }
+    await this.info(deploymentId, 'Container healthy — routing it');
+    await new Promise((r) => setTimeout(r, 2500));
+  }
+
   private async checkCandidate(
     deploymentId: string,
     c: {
@@ -1424,12 +1484,31 @@ export class DeployProcessor extends WorkerHost {
           finish();
         }, timeoutMs);
 
+        // Docker multiplexes stdout/stderr (no TTY) in frames: an 8-byte
+        // header (stream type, 3 zero bytes, payload length big-endian) then
+        // the payload. Frames can span or share chunks, so buffer and cut by
+        // the length. Removing only control bytes left the length byte in the
+        // text whenever it was printable ("F", "E", ">"), garbling each line.
+        let pending = Buffer.alloc(0);
+        let partial = '';
+        const payloads = (chunk: Buffer): string => {
+          pending = Buffer.concat([pending, chunk]);
+          let out = '';
+          while (pending.length >= 8) {
+            const size = pending.readUInt32BE(4);
+            if (pending.length < 8 + size) break;
+            out += pending.subarray(8, 8 + size).toString('utf8');
+            pending = pending.subarray(8 + size);
+          }
+          return out;
+        };
         stream.on('data', (chunk: Buffer) => {
-          // Docker multiplexes stdout/stderr with an 8-byte header per frame;
-          // strip the control bytes and emit clean lines.
-          const text = chunk.toString('utf8').replace(/[\x00-\x08]/g, '');
-          for (const raw of text.split('\n')) {
-            const line = raw.replace(/[\x0e-\x1f]/g, '').trimEnd();
+          const text = partial + payloads(chunk);
+          const parts = text.split('\n');
+          partial = parts.pop() ?? '';
+          for (const raw of parts) {
+            // eslint-disable-next-line no-control-regex
+            const line = raw.replace(/\x1b\[[0-9;]*m/g, '').replace(/[\x00-\x1f]/g, '').trimEnd();
             if (!line) continue;
             this.logSync(deploymentId, line);
             // Node-RED prints these once the editor + flow runtime are up.
@@ -1976,17 +2055,7 @@ export type { HealthConfig } from '../common/health-probe.util';
 
 // Docker multiplexes non-TTY container logs into frames: an 8-byte header
 // ([stream, 0, 0, 0, size(4, BE)]) followed by the payload. Strip the headers.
-export function demuxDockerLogs(buf: Buffer): string {
-  const parts: string[] = [];
-  let i = 0;
-  while (i + 8 <= buf.length && buf[i] <= 2 && buf[i + 1] === 0 && buf[i + 2] === 0 && buf[i + 3] === 0) {
-    const size = buf.readUInt32BE(i + 4);
-    parts.push(buf.subarray(i + 8, i + 8 + size).toString('utf8'));
-    i += 8 + size;
-  }
-  if (i < buf.length) parts.push(buf.subarray(i).toString('utf8'));
-  return parts.join('');
-}
+export { demuxDockerLogs } from '../common/docker-logs.util';
 
 // Docker restart policy for app containers (APP_RESTART_POLICY):
 // "on-failure:5" (default), "on-failure[:<max>]", "unless-stopped", "always"

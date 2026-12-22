@@ -51,7 +51,7 @@ export function DeploymentLogModal({
       onClose={onClose}
       maxWidthClass="max-w-4xl"
     >
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 mb-3 text-xs text-brand-500 dark:text-brand-400">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 mb-3 text-xs text-brand-600 dark:text-brand-400">
         <span>
           Branch <span className="font-mono text-brand-700 dark:text-brand-200">{deployment.branch ?? "—"}</span>
         </span>

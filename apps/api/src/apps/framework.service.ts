@@ -173,6 +173,15 @@ export class FrameworkService {
     }
   }
 
+  /** Detection over an app's uploaded files; null if there is nothing to read. */
+  detectUpload(root: string): FrameworkDetection | null {
+    try {
+      return this.detectDir(root);
+    } catch {
+      return null;
+    }
+  }
+
   private detectDir(root: string): FrameworkDetection {
     if (!fs.existsSync(root)) {
       throw new BadRequestException({ code: 'NO_UPLOAD', message: 'No uploaded files yet. Upload your folder first.' });

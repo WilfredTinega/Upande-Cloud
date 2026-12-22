@@ -48,7 +48,7 @@ export function ImpersonatePage() {
       ) : (
         <div className="flex flex-col items-center gap-3">
           <div className="w-8 h-8 border-2 border-brand-400 border-t-brand-700 dark:border-brand-600 dark:border-t-brand-300 rounded-full animate-spin" />
-          <p className="text-sm text-brand-500 dark:text-brand-400">Starting session...</p>
+          <p className="text-sm text-brand-600 dark:text-brand-400">Starting session...</p>
         </div>
       )}
     </div>

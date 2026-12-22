@@ -60,7 +60,7 @@ export function ZoneCliPage() {
       <PageHeader
         title="Zone CLI"
         actions={
-          <span className="text-sm text-brand-500 dark:text-brand-400">
+          <span className="text-sm text-brand-600 dark:text-brand-400">
             Platform operations on the VPS
           </span>
         }
@@ -119,7 +119,7 @@ export function ZoneCliPage() {
               </span>
             )}
             {result && (
-              <span className="text-xs font-mono text-brand-400 dark:text-brand-500">
+              <span className="text-xs font-mono text-brand-600 dark:text-brand-400">
                 {result.command}
               </span>
             )}
