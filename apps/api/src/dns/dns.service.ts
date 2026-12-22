@@ -6,6 +6,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
+import { DNS_ADDON } from '../common/org-defaults';
 import { AuditService } from '../common/audit.service';
 import { PowerDnsClient, PdnsRRSet } from './powerdns.client';
 import { CreateZoneDto } from './dto/create-zone.dto';
@@ -69,9 +70,19 @@ export class DnsService {
     const quota = await this.prisma.quota.findUnique({
       where: { organizationId },
     });
-    const max = quota?.maxDnsZones ?? 0;
+    const on = await this.dnsAddonOn(organizationId);
+    const max = on ? (quota?.maxDnsZones ?? 0) : 0;
     const used = await this.prisma.dnsZone.count({ where: { organizationId } });
-    return { used, max, enabled: max > 0, remaining: Math.max(0, max - used) };
+    return { used, max, enabled: on && max > 0, remaining: Math.max(0, max - used) };
+  }
+
+  /** DNS hosting is a per-company add-on, switched on by a platform admin. */
+  private async dnsAddonOn(organizationId: string): Promise<boolean> {
+    const row = await this.prisma.orgAddon.findUnique({
+      where: { organizationId_addon: { organizationId, addon: DNS_ADDON } },
+      select: { enabled: true },
+    });
+    return !!row?.enabled;
   }
 
   // ---- Admin (cross-tenant) ---------------------------------------------
@@ -148,10 +159,10 @@ export class DnsService {
     const quota = await this.prisma.quota.findUnique({
       where: { organizationId },
     });
-    const maxDnsZones = quota?.maxDnsZones ?? 0;
+    const maxDnsZones = (await this.dnsAddonOn(organizationId)) ? (quota?.maxDnsZones ?? 0) : 0;
     if (maxDnsZones <= 0) {
       throw new ForbiddenException(
-        'DNS hosting is not enabled for your account. Contact billing to add it.',
+        'DNS hosting is not enabled for your company. Ask the platform admin to turn on the DNS add-on.',
       );
     }
     const used = await this.prisma.dnsZone.count({

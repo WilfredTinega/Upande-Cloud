@@ -2,6 +2,7 @@ import {
   Controller,
   Post,
   Get,
+  Query,
   Patch,
   Delete,
   Body,
@@ -15,6 +16,7 @@ import { LoginDto } from './dto/login.dto';
 import { ForgotPasswordDto } from './dto/forgot-password.dto';
 import { ResetPasswordDto } from './dto/reset-password.dto';
 import { ChangePasswordDto } from './dto/change-password.dto';
+import { UnlockDto } from './dto/unlock.dto';
 import { DeleteAccountDto } from './dto/delete-account.dto';
 import { UpdatePreferencesDto } from './dto/update-preferences.dto';
 import { JwtAuthGuard } from './jwt-auth.guard';
@@ -24,6 +26,15 @@ import { RateLimit, RateLimitGuard } from '../common/rate-limit.guard';
 @Controller('auth')
 export class AuthController {
   constructor(private readonly authService: AuthService) {}
+
+  // Sign-up: companies matching what was typed, to join one instead of
+  // creating a duplicate. Active companies only; names and slugs only.
+  @Get('companies')
+  @UseGuards(RateLimitGuard)
+  @RateLimit({ limit: 60, windowSec: 60 })
+  findCompanies(@Query('q') q?: string) {
+    return this.authService.findCompanies(q ?? '');
+  }
 
   @Post('register')
   @UseGuards(RateLimitGuard)
@@ -91,6 +102,18 @@ export class AuthController {
       });
     }
     return this.authService.updatePreferences(user.id, dto);
+  }
+
+  // Re-enter the password to open sections that hold secrets (see UnlockGuard).
+  @Post('unlock')
+  @HttpCode(200)
+  @UseGuards(JwtAuthGuard, RateLimitGuard)
+  @RateLimit({ limit: 10, windowSec: 900 })
+  unlock(
+    @CurrentUser() user: { id: string; imp?: { by: string; email: string } },
+    @Body() dto: UnlockDto,
+  ) {
+    return this.authService.unlock(user, dto.password);
   }
 
   @Post('change-password')

@@ -1,6 +1,7 @@
 import { FormEvent, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "../lib/auth";
+import { PasswordInput } from "../components/PasswordInput";
 
 /**
  * Forced password change. Reached when the signed-in admin still has
@@ -11,6 +12,7 @@ import { useAuth } from "../lib/auth";
 export function ChangePasswordPage() {
   const { user, changePassword } = useAuth();
   const navigate = useNavigate();
+  const forced = !!user?.mustChangePassword;
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [confirm, setConfirm] = useState("");
@@ -50,12 +52,10 @@ export function ChangePasswordPage() {
     <div className="min-h-screen flex items-center justify-center bg-brand-50 dark:bg-brand-950 px-4">
       <div className="w-full max-w-sm bg-white dark:bg-brand-900 border border-brand-200 dark:border-brand-700 rounded-lg shadow-sm p-8">
         <h1 className="text-xl font-semibold text-brand-800 dark:text-brand-100 mb-1">
-          Set a new password
+          {forced ? "Set a new password" : "Change password"}
         </h1>
-        <p className="text-sm text-brand-500 dark:text-brand-400 mb-6">
-          {user
-            ? `Signed in as ${user.email}. You must choose a new password before continuing.`
-            : "You must choose a new password before continuing."}
+        <p className="text-sm text-brand-600 dark:text-brand-400 mb-6">
+          {user ? (forced ? `Signed in as ${user.email}. You must choose a new password before continuing.` : user.email) : "You must choose a new password before continuing."}
         </p>
 
         {error && (
@@ -69,9 +69,8 @@ export function ChangePasswordPage() {
             <label htmlFor="currentPassword" className={labelClass}>
               Current password
             </label>
-            <input
+            <PasswordInput
               id="currentPassword"
-              type="password"
               autoComplete="current-password"
               required
               value={currentPassword}
@@ -85,9 +84,8 @@ export function ChangePasswordPage() {
             <label htmlFor="newPassword" className={labelClass}>
               New password
             </label>
-            <input
+            <PasswordInput
               id="newPassword"
-              type="password"
               autoComplete="new-password"
               required
               value={newPassword}
@@ -101,9 +99,8 @@ export function ChangePasswordPage() {
             <label htmlFor="confirm" className={labelClass}>
               Confirm new password
             </label>
-            <input
+            <PasswordInput
               id="confirm"
-              type="password"
               autoComplete="new-password"
               required
               value={confirm}
@@ -120,6 +117,15 @@ export function ChangePasswordPage() {
           >
             {submitting ? "Updating..." : "Update password"}
           </button>
+          {!forced && (
+            <button
+              type="button"
+              onClick={() => navigate(-1)}
+              className="w-full py-2 px-4 rounded border border-brand-300 dark:border-brand-600 text-brand-700 dark:text-brand-200 font-medium text-sm hover:bg-brand-100 dark:hover:bg-brand-800 transition-colors"
+            >
+              Cancel
+            </button>
+          )}
         </form>
       </div>
     </div>

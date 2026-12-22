@@ -9,6 +9,7 @@ import {
   notificationDeploymentId,
 } from "../lib/notifications";
 import type { Notification } from "../types";
+import { useLiveReload } from "../lib/useLiveReload";
 
 function str(meta: Record<string, unknown> | undefined, key: string): string | null {
   const v = meta?.[key];
@@ -64,6 +65,19 @@ export function ErrorsPage() {
       .finally(() => setLoading(false));
   }, [deepLinkId, markRead]);
 
+  // Keep the list current (new failures appear without a refresh); the
+  // selection is left alone.
+  useLiveReload((silent) => {
+    if (!silent) return;
+    notificationsApi
+      .listDeploymentFailures()
+      .then(({ notifications }) => {
+        setErrors(notifications);
+        setSelectedId((curr) => curr ?? notifications[0]?.id ?? null);
+      })
+      .catch(() => undefined);
+  });
+
   const select = useCallback(
     (id: string) => {
       setSelectedId(id);
@@ -114,7 +128,7 @@ export function ErrorsPage() {
         <h1 className="text-xl font-semibold text-brand-900 dark:text-brand-50">Errors</h1>
         {unreadCount > 0 && (
           <div className="flex items-center gap-3">
-            <span className="text-sm text-brand-500 dark:text-brand-400">{unreadCount} unread</span>
+            <span className="text-sm text-brand-600 dark:text-brand-400">{unreadCount} unread</span>
             <button
               onClick={markAllRead}
               className="px-3 py-1.5 rounded border border-brand-300 dark:border-brand-600 text-brand-600 dark:text-brand-400 text-xs font-medium hover:bg-brand-100 dark:hover:bg-brand-800 transition-colors"
@@ -132,7 +146,7 @@ export function ErrorsPage() {
       )}
 
       {!error && errors.length === 0 ? (
-        <p className="text-sm text-brand-400 dark:text-brand-500">No deployment errors. 🎉</p>
+        <p className="text-sm text-brand-600 dark:text-brand-400">No deployment errors. 🎉</p>
       ) : !error ? (
         <div className="flex-1 min-h-0 flex gap-4">
           {/* Left: master list — scrolls vertically when long. */}
@@ -162,7 +176,7 @@ export function ErrorsPage() {
                 title={notificationTitle(selected)}
               />
             ) : (
-              <p className="text-sm text-brand-400 dark:text-brand-500">
+              <p className="text-sm text-brand-600 dark:text-brand-400">
                 Select an error to see details.
               </p>
             )}
@@ -228,7 +242,7 @@ function ErrorListItem({
             {step && (
               <p className="text-xs text-red-600 dark:text-red-400 mt-0.5">failed at {step}</p>
             )}
-            <p className="text-xs text-brand-400 dark:text-brand-500 mt-0.5 truncate">{when}</p>
+            <p className="text-xs text-brand-600 dark:text-brand-400 mt-0.5 truncate">{when}</p>
           </div>
         </div>
       </button>
@@ -291,7 +305,7 @@ function ErrorDetail({
           <h2 className="text-lg font-semibold text-brand-900 dark:text-brand-50 break-words">
             {step ? `${displayApp}: failed at ${step}` : title}
           </h2>
-          <p className="text-sm text-brand-500 dark:text-brand-400 mt-0.5">
+          <p className="text-sm text-brand-600 dark:text-brand-400 mt-0.5">
             {when}
             {log?.ref ? ` · ${log.ref}` : ""}
             {log?.status ? ` · ${log.status}` : ""}
@@ -302,7 +316,7 @@ function ErrorDetail({
       {/* Error reason — fixed */}
       {reason && (
         <div className="shrink-0 mt-4">
-          <h3 className="text-xs font-semibold text-brand-500 dark:text-brand-400 uppercase tracking-wider mb-1">
+          <h3 className="text-xs font-semibold text-brand-600 dark:text-brand-400 uppercase tracking-wider mb-1">
             Error
           </h3>
           <pre className="rounded bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900 p-3 text-sm text-red-700 dark:text-red-300 whitespace-pre-wrap break-words font-mono">
@@ -314,7 +328,7 @@ function ErrorDetail({
       {/* Deploy log — fills remaining height; only this scrolls. */}
       <div className="mt-5 flex-1 min-h-0 flex flex-col">
         <div className="shrink-0 flex items-center justify-between mb-1">
-          <h3 className="text-xs font-semibold text-brand-500 dark:text-brand-400 uppercase tracking-wider">
+          <h3 className="text-xs font-semibold text-brand-600 dark:text-brand-400 uppercase tracking-wider">
             Deploy log
           </h3>
           <button

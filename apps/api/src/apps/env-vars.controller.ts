@@ -1,5 +1,6 @@
 import { Body, Controller, Delete, Get, Param, Patch, Post, Query, UseGuards } from '@nestjs/common';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
+import { UnlockGuard } from '../common/unlock.guard';
 import { CurrentUser } from '../common/current-user.decorator';
 import { EnvVarsService } from './env-vars.service';
 import { CreateEnvVarDto, UpdateEnvVarDto } from './dto/env-var.dto';
@@ -12,7 +13,7 @@ interface AuthUser {
 
 // Env vars of an app (org-scoped). ?scope=all|production|preview filters.
 @Controller('apps/:id/env')
-@UseGuards(JwtAuthGuard)
+@UseGuards(JwtAuthGuard, UnlockGuard)
 export class EnvVarsController {
   constructor(private readonly envVars: EnvVarsService) {}
 

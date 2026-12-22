@@ -18,6 +18,12 @@ const PATHS: Record<string, ReactNode> = {
       <path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18" />
     </>
   ),
+  "/mail": (
+    <>
+      <rect x="3" y="5" width="18" height="14" rx="2" />
+      <path d="m3 7 9 6 9-6" />
+    </>
+  ),
   "/errors": (
     <>
       <path d="M10.3 3.9 2.4 17.5A2 2 0 0 0 4.1 20.5h15.8a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z" />
@@ -56,6 +62,12 @@ const PATHS: Record<string, ReactNode> = {
     <>
       <rect x="2.5" y="4" width="19" height="16" rx="2" />
       <path d="m7 9 3 3-3 3M13 15h4" />
+    </>
+  ),
+  "/cleanup": (
+    <>
+      <path d="M3 6h18M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2" />
+      <path d="M5 6l1 14a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2l1-14M10 11v6M14 11v6" />
     </>
   ),
   "/audit": (

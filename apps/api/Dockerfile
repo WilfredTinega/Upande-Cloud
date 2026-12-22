@@ -21,7 +21,13 @@ RUN apt-get update && apt-get install -y --no-install-recommends openssl ca-cert
     && rm -rf /var/lib/apt/lists/*
 
 COPY package.json package-lock.json* ./
-RUN npm install
+# BuildKit cache mounts keep the npm download cache (and Prisma's engine
+# download cache) on the build host between builds, so a dependency change only
+# fetches what's new instead of re-downloading every package over a slow link.
+# The mounts are never baked into the image.
+RUN --mount=type=cache,target=/root/.npm \
+    --mount=type=cache,target=/root/.cache/prisma \
+    npm install --prefer-offline --no-audit --no-fund
 
 COPY prisma ./prisma
 RUN npx prisma generate
@@ -38,8 +44,26 @@ RUN npx tsc scripts/create-superadmin.ts \
       --outDir dist/scripts \
       --module commonjs --target ES2021 --esModuleInterop --skipLibCheck
 
-# Drop dev dependencies for the runtime image.
-RUN npm prune --omit=dev
+# ---------- production dependencies ----------
+# Installed in their own stage (in parallel with the build stage) so this layer
+# only re-runs when package.json / package-lock.json change. Previously the
+# build stage ran `npm prune --omit=dev` after COPY src, which re-ran (~20s) on
+# every code-only change.
+FROM node:24-bookworm-slim AS prod-deps
+WORKDIR /app
+ENV PRISMA_ENGINES_MIRROR=https://cdn.npmmirror.com/binaries/prisma
+# openssl must be present so Prisma fetches the openssl-3.0.x engines (the
+# runtime's), not the 1.1.x fallback; `prisma migrate deploy` needs them.
+RUN apt-get update && apt-get install -y --no-install-recommends openssl ca-certificates \
+    && rm -rf /var/lib/apt/lists/*
+COPY package.json package-lock.json* ./
+RUN --mount=type=cache,target=/root/.npm \
+    --mount=type=cache,target=/root/.cache/prisma \
+    npm install --omit=dev --prefer-offline --no-audit --no-fund
+# Generate the Prisma client here too (the CLI is in the production tree as a
+# peer of @prisma/client), so node_modules matches what the runtime expects.
+COPY prisma ./prisma
+RUN --mount=type=cache,target=/root/.cache/prisma npx prisma generate
 
 # ---------- runtime stage ----------
 FROM node:24-bookworm-slim AS runtime
@@ -81,7 +105,7 @@ RUN set -eux; \
     chmod +x /usr/local/lib/docker/cli-plugins/docker-buildx; \
     docker buildx version
 
-COPY --from=build /app/node_modules ./node_modules
+COPY --from=prod-deps /app/node_modules ./node_modules
 COPY --from=build /app/dist ./dist
 COPY --from=build /app/prisma ./prisma
 COPY --from=build /app/scripts ./scripts

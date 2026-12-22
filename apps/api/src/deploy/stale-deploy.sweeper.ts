@@ -31,12 +31,42 @@ export class StaleDeploySweeper implements OnModuleInit, OnModuleDestroy {
     const every = Math.max(30, Number(process.env.STALE_DEPLOY_SWEEP_SECONDS ?? 120) || 120) * 1000;
     // First pass shortly after boot (catches deploys interrupted by a restart).
     setTimeout(() => void this.sweep(), 30_000).unref();
+    // After a server reboot, start live apps whose containers stayed down.
+    setTimeout(() => void this.startLiveApps(), 20_000).unref();
     this.timer = setInterval(() => void this.sweep(), every);
     this.timer.unref();
   }
 
   onModuleDestroy() {
     if (this.timer) clearInterval(this.timer);
+  }
+
+  /**
+   * Apps marked live whose container exists but is stopped (e.g. the server
+   * rebooted: Docker brings back "on-failure" containers only after a crash,
+   * not after a clean shutdown). Apps someone stopped are "stopped" in the
+   * database and are left alone.
+   */
+  async startLiveApps(): Promise<number> {
+    let started = 0;
+    try {
+      const apps = await this.prisma.app.findMany({ where: { status: 'live' }, select: { subdomain: true } });
+      for (const { subdomain } of apps) {
+        const c = this.docker.getContainer(`upande-${subdomain}`);
+        try {
+          const i = await c.inspect();
+          if (i.State?.Running || i.State?.Restarting) continue;
+          await c.start();
+          started += 1;
+        } catch {
+          // No container (never deployed here, or removed): nothing to start.
+        }
+      }
+      if (started) this.logger.log(`Started ${started} live app container(s) that were down`);
+    } catch (err) {
+      this.logger.warn(`Starting live apps: ${String(err)}`);
+    }
+    return started;
   }
 
   private async serving(name: string): Promise<boolean> {

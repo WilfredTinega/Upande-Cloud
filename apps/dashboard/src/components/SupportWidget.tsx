@@ -127,7 +127,7 @@ export function SupportWidget() {
               onClick={() => setOpen(false)}
               title="Open Support page"
               aria-label="Open Support page"
-              className="p-1.5 rounded text-brand-500 dark:text-brand-400 hover:bg-brand-200 dark:hover:bg-brand-800 hover:text-brand-800 dark:hover:text-brand-200 transition-colors"
+              className="p-1.5 rounded text-brand-600 dark:text-brand-400 hover:bg-brand-200 dark:hover:bg-brand-800 hover:text-brand-800 dark:hover:text-brand-200 transition-colors"
             >
               <ExpandIcon />
             </Link>
@@ -201,7 +201,7 @@ function IconButton({ label, onClick, children }: { label: string; onClick: () =
       onClick={onClick}
       title={label}
       aria-label={label}
-      className="p-1.5 rounded text-brand-500 dark:text-brand-400 hover:bg-brand-200 dark:hover:bg-brand-800 hover:text-brand-800 dark:hover:text-brand-200 transition-colors"
+      className="p-1.5 rounded text-brand-600 dark:text-brand-400 hover:bg-brand-200 dark:hover:bg-brand-800 hover:text-brand-800 dark:hover:text-brand-200 transition-colors"
     >
       {children}
     </button>

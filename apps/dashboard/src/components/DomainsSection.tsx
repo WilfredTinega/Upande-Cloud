@@ -39,7 +39,7 @@ function DnsRow({ label, value, copy = true }: { label: string; value: string | 
 
   return (
     <div className="flex items-center justify-between gap-2 py-1">
-      <span className="text-xs text-brand-500 dark:text-brand-400 shrink-0">{label}</span>
+      <span className="text-xs text-brand-600 dark:text-brand-400 shrink-0">{label}</span>
       <span className="flex items-center gap-2 min-w-0">
         {value ? (
           <code className="font-mono text-xs text-brand-800 dark:text-brand-200 break-all text-right">
@@ -52,7 +52,7 @@ function DnsRow({ label, value, copy = true }: { label: string; value: string | 
           <button
             type="button"
             onClick={handleCopy}
-            className="shrink-0 text-[11px] px-1.5 py-0.5 rounded border border-brand-200 dark:border-brand-700 text-brand-500 dark:text-brand-400 hover:bg-brand-100 dark:hover:bg-brand-800 transition-colors"
+            className="shrink-0 text-[11px] px-1.5 py-0.5 rounded border border-brand-200 dark:border-brand-700 text-brand-600 dark:text-brand-400 hover:bg-brand-100 dark:hover:bg-brand-800 transition-colors"
           >
             {copied ? "Copied" : "Copy"}
           </button>
@@ -88,7 +88,7 @@ function RouteRecord({ d }: { d: CustomDomain }) {
       <DnsRow label="Host" value={r.host} />
       <DnsRow label="Type" value={r.type} copy={false} />
       <DnsRow label="Value" value={r.value} />
-      <p className="mt-1 text-[11px] text-brand-400 dark:text-brand-500">
+      <p className="mt-1 text-[11px] text-brand-600 dark:text-brand-400">
         {r.apex
           ? "This is the root (apex) of the domain. A CNAME isn't allowed there, so use an A record. Many DNS providers write this host as @."
           : 'Some DNS providers want only the part before your domain as the host (e.g. "app" for app.example.com).'}
@@ -118,7 +118,7 @@ function LastCheck({ d }: { d: CustomDomain }) {
           {w}
         </Callout>
       ))}
-      <p className="mt-1 text-[11px] text-brand-400 dark:text-brand-500">
+      <p className="mt-1 text-[11px] text-brand-600 dark:text-brand-400">
         Last checked {new Date(c.checkedAt).toLocaleString()}
       </p>
     </div>
@@ -169,7 +169,7 @@ function statusBadgeFor(s: DomainStatus): { label: string; tone: keyof typeof BA
 function StatusRow({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div className="flex items-start justify-between gap-3 py-1">
-      <span className="text-xs text-brand-500 dark:text-brand-400 shrink-0">{label}</span>
+      <span className="text-xs text-brand-600 dark:text-brand-400 shrink-0">{label}</span>
       <span className="text-xs text-brand-800 dark:text-brand-200 text-right break-all">{children}</span>
     </div>
   );
@@ -203,7 +203,7 @@ function LiveStatus({
       type="button"
       onClick={onRefresh}
       disabled={refreshing}
-      className="shrink-0 text-[11px] px-2 py-0.5 rounded border border-brand-200 dark:border-brand-700 text-brand-500 dark:text-brand-400 hover:bg-brand-100 dark:hover:bg-brand-800 disabled:opacity-50 transition-colors"
+      className="shrink-0 text-[11px] px-2 py-0.5 rounded border border-brand-200 dark:border-brand-700 text-brand-600 dark:text-brand-400 hover:bg-brand-100 dark:hover:bg-brand-800 disabled:opacity-50 transition-colors"
     >
       {refreshing ? "Checking..." : "Refresh"}
     </button>
@@ -254,14 +254,14 @@ function LiveStatus({
               {status.delegation.found.length ? status.delegation.found.join(", ") : "unknown"}
             </span>
             {!status.delegation.ok && (
-              <span className="block text-brand-400 dark:text-brand-500">
+              <span className="block text-brand-600 dark:text-brand-400">
                 expected {status.delegation.expected.join(", ")}
               </span>
             )}
           </StatusRow>
         )}
       </div>
-      <p className="mt-1 text-[11px] text-brand-400 dark:text-brand-500">
+      <p className="mt-1 text-[11px] text-brand-600 dark:text-brand-400">
         Checked {new Date(status.checkedAt).toLocaleTimeString()} via a public resolver
         {status.cached ? " (cached)" : ""}
       </p>
@@ -386,13 +386,13 @@ function TargetEditor({
 
   return (
     <div>
-      <p className="text-xs text-brand-500 dark:text-brand-400 mb-1">Current record in {status.platform?.zone ?? d.hostedZone}:</p>
+      <p className="text-xs text-brand-600 dark:text-brand-400 mb-1">Current record in {status.platform?.zone ?? d.hostedZone}:</p>
       {rrsets.length ? (
         <ul className="mb-2">
           {rrsets.map((r) => (
             <li key={r.type} className="flex flex-wrap items-center justify-between gap-2 py-0.5">
               <code className="font-mono text-xs text-brand-800 dark:text-brand-200 break-all">
-                {rrsetText(r)} <span className="text-brand-400 dark:text-brand-500">(TTL {r.ttl}s)</span>
+                {rrsetText(r)} <span className="text-brand-600 dark:text-brand-400">(TTL {r.ttl}s)</span>
               </code>
               <span className={`${BADGE_BASE} ${r.managed ? BADGE_TONE.info : BADGE_TONE.warn}`}>
                 {r.managed ? "managed by the platform" : "not created by the platform"}
@@ -401,7 +401,7 @@ function TargetEditor({
           ))}
         </ul>
       ) : (
-        <p className="text-xs italic text-brand-400 dark:text-brand-500 mb-2">none</p>
+        <p className="text-xs italic text-brand-600 dark:text-brand-400 mb-2">none</p>
       )}
 
       <form onSubmit={handleSave} className="flex flex-col gap-2">
@@ -417,7 +417,7 @@ function TargetEditor({
           <span>
             <span className="font-medium">Point to the platform</span>{" "}
             {expected.value ? (
-              <code className="font-mono text-brand-500 dark:text-brand-400">
+              <code className="font-mono text-brand-600 dark:text-brand-400">
                 ({expected.type} {expected.value})
               </code>
             ) : (
@@ -457,7 +457,7 @@ function TargetEditor({
                 className={`${FIELD_CLS} flex-1 font-mono`}
               />
             </div>
-            <p className="text-[11px] text-brand-400 dark:text-brand-500">
+            <p className="text-[11px] text-brand-600 dark:text-brand-400">
               One address per line (or comma-separated). Traffic only reaches this app if these addresses route to
               this server{status.serverIp ? ` (${status.serverIp})` : ""}, e.g. a load balancer or floating IP.
             </p>
@@ -465,7 +465,7 @@ function TargetEditor({
         )}
 
         <div className="flex flex-wrap items-center gap-2">
-          <label className="text-xs text-brand-500 dark:text-brand-400" htmlFor={`ttl-${d.id}`}>
+          <label className="text-xs text-brand-600 dark:text-brand-400" htmlFor={`ttl-${d.id}`}>
             TTL
           </label>
           <Select
@@ -597,7 +597,7 @@ function DomainCard({
             {d.autoConfigured ? (
               <p className="mt-3 text-xs text-brand-600 dark:text-brand-400">
                 Verified automatically: <span className="font-medium">{d.hostedZone}</span> is a DNS zone hosted on
-                this platform by your organization.
+                this platform by your company.
               </p>
             ) : (
               d.status !== "verified" && (
@@ -626,7 +626,7 @@ function DomainCard({
             </StepTitle>
             <RouteRecord d={d} />
             <DnsRow label="Server IP" value={d.serverIp} />
-            <p className="mt-1 text-[11px] text-brand-400 dark:text-brand-500">
+            <p className="mt-1 text-[11px] text-brand-600 dark:text-brand-400">
               This domain's DNS is hosted elsewhere, so set the record at your DNS provider. To manage it here, host
               the zone on the DNS page.
             </p>
@@ -635,7 +635,7 @@ function DomainCard({
 
         <LastCheck d={d} />
         {d.status === "verified" && (
-          <p className="mt-2 text-[11px] text-brand-400 dark:text-brand-500">
+          <p className="mt-2 text-[11px] text-brand-600 dark:text-brand-400">
             Redeploy the app after verifying so its router picks up this domain.
           </p>
         )}
@@ -741,10 +741,10 @@ export function DomainsSection({ appId }: { appId: string }) {
           ))}
         </div>
       )}
-      {error && <p className="text-sm text-red-500 dark:text-red-400">{error}</p>}
+      {error && <p className="text-sm text-red-600 dark:text-red-400">{error}</p>}
 
       {!loading && !error && domains.length === 0 && (
-        <p className="text-sm text-brand-400 dark:text-brand-500">No custom domains yet.</p>
+        <p className="text-sm text-brand-600 dark:text-brand-400">No custom domains yet.</p>
       )}
 
       <div className="flex flex-col gap-3">

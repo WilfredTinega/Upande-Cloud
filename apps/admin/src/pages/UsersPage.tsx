@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { useSearchParams } from "react-router-dom";
+import { useState } from "react";
 import type { Organization, User, UserRole } from "../types";
 import { adminApi } from "../lib/api";
 import { PageHeader, stickyHeadCell } from "../components/PageHeader";
@@ -7,11 +8,19 @@ import { ImpersonateDialog } from "../components/ImpersonateDialog";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import { Select } from "../components/Select";
 import { SkeletonTable } from "../components/Skeleton";
+import { useLiveReload } from "../lib/useLiveReload";
 
 const ROLES: UserRole[] = ["user", "admin", "superadmin"];
 
 function StatusBadge({ status }: { status: User["status"] }) {
   const base = "inline-block px-2 py-0.5 rounded text-xs font-medium";
+  if (status === "pending") {
+    return (
+      <span className={`${base} bg-amber-100 dark:bg-amber-900/40 text-amber-800 dark:text-amber-300`}>
+        waiting for approval
+      </span>
+    );
+  }
   if (status === "active") {
     return (
       <span className={`${base} bg-green-100 dark:bg-green-900/40 text-green-700 dark:text-green-400`}>
@@ -31,6 +40,9 @@ export function UsersPage() {
   const [orgs, setOrgs] = useState<Organization[]>([]);
   // Selected company/organization filter ("" = all organizations).
   const [orgFilter, setOrgFilter] = useState("");
+  // "pending" = sign-ups waiting for approval (the bell links to ?status=pending).
+  const [searchParams, setSearchParams] = useSearchParams();
+  const statusFilter = searchParams.get("status") === "pending" ? "pending" : "";
   const [editing, setEditing] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -40,25 +52,26 @@ export function UsersPage() {
   const [impersonating, setImpersonating] = useState<User | null>(null);
   const [confirmDelete, setConfirmDelete] = useState<User | null>(null);
 
-  useEffect(() => {
+  useLiveReload((silent) => {
     Promise.all([adminApi.getUsers(), adminApi.getOrganizations()])
       .then(([u, o]) => {
         setUsers(u.users);
         setOrgs(o.organizations);
       })
       .catch((err: unknown) => {
-        setError(err instanceof Error ? err.message : "Failed to load users");
+        !silent && setError(err instanceof Error ? err.message : "Failed to load users");
       })
       .finally(() => setLoading(false));
-  }, []);
+  }, ["users", "companies"]);
 
   // Map org id -> name for display in the table.
   const orgName = (id: string) => orgs.find((o) => o.id === id)?.name ?? id;
 
   // When a company is selected, show only its users; otherwise show everyone.
-  const visibleUsers = orgFilter
-    ? users.filter((u) => u.organizationId === orgFilter)
-    : users;
+  const visibleUsers = users
+    .filter((u) => !orgFilter || u.organizationId === orgFilter)
+    .filter((u) => !statusFilter || u.status === statusFilter);
+  const pendingCount = users.filter((u) => u.status === "pending").length;
 
   function setPending(id: string, val: boolean) {
     setPendingActions((prev) => {
@@ -73,6 +86,18 @@ export function UsersPage() {
     setPending(id, true);
     try {
       const { user: updated } = await adminApi.suspendUser(id);
+      setUsers((prev) => prev.map((u) => (u.id === id ? updated : u)));
+    } catch (err) {
+      setAlertMsg(err instanceof Error ? err.message : "Action failed");
+    } finally {
+      setPending(id, false);
+    }
+  }
+
+  async function handleApprove(id: string) {
+    setPending(id, true);
+    try {
+      const { user: updated } = await adminApi.approveUser(id);
       setUsers((prev) => prev.map((u) => (u.id === id ? updated : u)));
     } catch (err) {
       setAlertMsg(err instanceof Error ? err.message : "Action failed");
@@ -126,7 +151,7 @@ export function UsersPage() {
         <PageHeader title="Users" />
         <SkeletonTable
           className="mt-6"
-          columns={["Username", "Email", "Organization", "Role", "Status", "Created", "Actions"]}
+          columns={["Username", "Email", "Company", "Role", "Status", "Created", "Actions"]}
         />
       </div>
     );
@@ -145,19 +170,30 @@ export function UsersPage() {
       <PageHeader
         title="Users"
         actions={
+          <div className="flex items-center gap-2">
+          <Select
+            value={statusFilter}
+            onChange={(e) => setSearchParams(e.target.value ? { status: e.target.value } : {}, { replace: true })}
+            title="Filter users by status"
+            className="text-sm rounded border border-brand-300 dark:border-brand-600 bg-white dark:bg-brand-800 text-brand-700 dark:text-brand-300 px-2 py-1.5 focus:outline-none focus:ring-2 focus:ring-brand-500 transition-colors"
+          >
+            <option value="">All statuses</option>
+            <option value="pending">Waiting for approval{pendingCount ? ` (${pendingCount})` : ""}</option>
+          </Select>
           <Select
             value={orgFilter}
             onChange={(e) => setOrgFilter(e.target.value)}
             title="Filter users by company"
             className="text-sm rounded border border-brand-300 dark:border-brand-600 bg-white dark:bg-brand-800 text-brand-700 dark:text-brand-300 px-2 py-1.5 focus:outline-none focus:ring-2 focus:ring-brand-500 transition-colors"
           >
-            <option value="">All organizations</option>
+            <option value="">All companies</option>
             {orgs.map((o) => (
               <option key={o.id} value={o.id}>
                 {o.name}
               </option>
             ))}
           </Select>
+          </div>
         }
       />
 
@@ -165,7 +201,7 @@ export function UsersPage() {
         <table className="w-full text-sm">
           <thead>
             <tr>
-              {["Username", "Email", "Organization", "Role", "Status", "Created", "Actions"].map(
+              {["Username", "Email", "Company", "Role", "Status", "Created", "Actions"].map(
                 (col) => (
                   <th key={col} className={stickyHeadCell}>
                     {col}
@@ -177,7 +213,7 @@ export function UsersPage() {
           <tbody className="divide-y divide-brand-100 dark:divide-brand-800">
             {visibleUsers.length === 0 && (
               <tr>
-                <td colSpan={7} className="px-4 py-8 text-center text-brand-400 dark:text-brand-500">
+                <td colSpan={7} className="px-4 py-8 text-center text-brand-600 dark:text-brand-400">
                   {orgFilter ? "No users in this organization." : "No users found."}
                 </td>
               </tr>
@@ -216,7 +252,7 @@ export function UsersPage() {
                   <td className="px-4 py-3">
                     <StatusBadge status={user.status} />
                   </td>
-                  <td className="px-4 py-3 text-brand-500 dark:text-brand-400 tabular-nums">
+                  <td className="px-4 py-3 text-brand-600 dark:text-brand-400 tabular-nums">
                     {new Date(user.createdAt).toLocaleDateString()}
                   </td>
                   <td className="px-4 py-3">
@@ -224,7 +260,7 @@ export function UsersPage() {
                       <button
                         disabled={busy}
                         onClick={() => setEditing(user)}
-                        title="Edit account and organization"
+                        title="Edit account and company"
                         className="text-xs px-3 py-1 rounded border border-brand-300 dark:border-brand-600 text-brand-700 dark:text-brand-300 hover:bg-brand-100 dark:hover:bg-brand-800 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
                       >
                         Edit
@@ -239,7 +275,16 @@ export function UsersPage() {
                           Impersonate
                         </button>
                       )}
-                      {user.status === "active" ? (
+                      {user.status === "pending" ? (
+                        <button
+                          disabled={busy}
+                          onClick={() => handleApprove(user.id)}
+                          title="Let this account sign in (and its company, if it signed up with one)"
+                          className="text-xs px-3 py-1 rounded border border-green-600 bg-green-600 text-white hover:bg-green-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+                        >
+                          {busy ? "..." : "Approve"}
+                        </button>
+                      ) : user.status === "active" ? (
                         <button
                           disabled={busy}
                           onClick={() => handleSuspend(user.id)}

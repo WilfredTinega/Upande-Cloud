@@ -42,7 +42,7 @@ export function GithubIntegrationSection({ app, onSaved }: { app: App; onSaved: 
   return (
     <section className="mt-8">
       <h2 className="text-base font-semibold text-brand-900 dark:text-brand-50 mb-1">GitHub</h2>
-      <p className="text-sm text-brand-500 dark:text-brand-400 mb-3">
+      <p className="text-sm text-brand-600 dark:text-brand-400 mb-3">
         Deploys of <code className="font-mono">{app.githubRepoFullName}</code> are reported back to GitHub.
       </p>
       <div className="bg-white dark:bg-brand-900 rounded-lg border border-brand-200 dark:border-brand-700 divide-y divide-brand-100 dark:divide-brand-800">
@@ -62,7 +62,7 @@ export function GithubIntegrationSection({ app, onSaved }: { app: App; onSaved: 
                   {t.label}
                   {saving === t.key && <span className="ml-2 text-xs text-brand-400">Saving…</span>}
                 </span>
-                <span className="text-xs text-brand-500 dark:text-brand-400">{t.help}</span>
+                <span className="text-xs text-brand-600 dark:text-brand-400">{t.help}</span>
               </span>
             </label>
           );

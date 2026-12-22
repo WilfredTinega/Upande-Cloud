@@ -2,6 +2,7 @@ import { FormEvent, useEffect, useState } from "react";
 import { adminApi, GithubConfigSource, GithubSettings, NetworkSettings } from "../lib/api";
 import { PageHeader } from "../components/PageHeader";
 import { Skeleton } from "../components/Skeleton";
+import { PasswordInput } from "../components/PasswordInput";
 
 interface AgentTokenRow {
   id: string;
@@ -70,7 +71,7 @@ function AgentTokensSection() {
 
   return (
     <div>
-      <p className="text-sm text-brand-500 dark:text-brand-400 mb-6">
+      <p className="text-sm text-brand-600 dark:text-brand-400 mb-6">
         Tokens for the MCP agent. They don't expire and are shown only once.
       </p>
 
@@ -129,7 +130,7 @@ function AgentTokensSection() {
               {tokens.map((t) => (
                 <tr key={t.id} className="bg-white dark:bg-brand-900">
                   <td className="px-4 py-2 text-brand-800 dark:text-brand-200">{t.name}</td>
-                  <td className="px-4 py-2 text-brand-500 dark:text-brand-400">
+                  <td className="px-4 py-2 text-brand-600 dark:text-brand-400">
                     {t.lastUsedAt ? new Date(t.lastUsedAt).toLocaleString() : "never"}
                   </td>
                   <td className="px-4 py-2 text-right">
@@ -149,7 +150,7 @@ function AgentTokensSection() {
 
       {mcpConfig && (
         <div className="mt-4">
-          <p className="text-xs text-brand-500 dark:text-brand-400 mb-1">
+          <p className="text-xs text-brand-600 dark:text-brand-400 mb-1">
             Downloaded .mcp.json (also shown here). Place it where your MCP client reads its config.
           </p>
           <pre className="text-xs bg-white dark:bg-brand-900 border border-brand-200 dark:border-brand-700 rounded p-3 overflow-x-auto hide-scrollbar text-brand-800 dark:text-brand-200">
@@ -228,7 +229,7 @@ function McpConnectionSection() {
 
   return (
     <div>
-      <p className="text-sm text-brand-500 dark:text-brand-400 mb-6">
+      <p className="text-sm text-brand-600 dark:text-brand-400 mb-6">
         How the MCP agent connects to the Upande API. The token is hidden after saving.
       </p>
 
@@ -253,13 +254,12 @@ function McpConnectionSection() {
         <div className="flex flex-col gap-1.5">
           <label htmlFor="token" className="text-sm font-medium text-brand-700 dark:text-brand-300">
             Agent token{" "}
-            <span className="font-normal text-brand-400 dark:text-brand-500">
+            <span className="font-normal text-brand-600 dark:text-brand-400">
               {tokenSet ? "(configured — leave blank to keep)" : "(not set)"}
             </span>
           </label>
-          <input
+          <PasswordInput
             id="token"
-            type="password"
             value={agentToken}
             onChange={(e) => setAgentToken(e.target.value)}
             placeholder={tokenSet ? "••••••••••••" : "Paste the agent token"}
@@ -455,7 +455,7 @@ function GithubOAuthSection() {
 
   return (
     <div>
-      <p className="text-sm text-brand-500 dark:text-brand-400 mb-4">
+      <p className="text-sm text-brand-600 dark:text-brand-400 mb-4">
         The GitHub OAuth App used for "Sign in with GitHub" and for connecting repositories.
         Values saved here override the API environment and take effect immediately.
       </p>
@@ -468,7 +468,7 @@ function GithubOAuthSection() {
           {settings.configured ? "Configured" : "Not configured"}
         </span>
         {!settings.configured && (
-          <span className="text-brand-500 dark:text-brand-400">
+          <span className="text-brand-600 dark:text-brand-400">
             — GitHub buttons are hidden on the dashboard.
           </span>
         )}
@@ -477,7 +477,7 @@ function GithubOAuthSection() {
       <div className="rounded-lg border border-brand-200 dark:border-brand-700 bg-white dark:bg-brand-900 p-6 flex flex-col gap-5 mb-6">
         <div>
           <p className="text-sm font-semibold text-brand-800 dark:text-brand-100">1. Register an OAuth App on GitHub</p>
-          <p className="text-sm text-brand-500 dark:text-brand-400 mt-1">
+          <p className="text-sm text-brand-600 dark:text-brand-400 mt-1">
             Open{" "}
             <a
               href="https://github.com/settings/applications/new"
@@ -492,7 +492,7 @@ function GithubOAuthSection() {
         </div>
         <CopyField id="ghHomepage" label="Homepage URL" value={settings.homepageUrl} />
         <CopyField id="ghCallback" label="Authorization callback URL" value={settings.callbackUrl} />
-        <p className="text-xs text-brand-400 dark:text-brand-500 -mt-2">
+        <p className="text-xs text-brand-600 dark:text-brand-400 -mt-2">
           Then click "Generate a new client secret" and paste the client ID and secret below.
         </p>
       </div>
@@ -506,7 +506,7 @@ function GithubOAuthSection() {
         <div className="flex flex-col gap-1.5">
           <label htmlFor="ghClientId" className="text-sm font-medium text-brand-700 dark:text-brand-300">
             Client ID{" "}
-            <span className="font-normal text-brand-400 dark:text-brand-500">
+            <span className="font-normal text-brand-600 dark:text-brand-400">
               ({SOURCE_LABEL[settings.clientIdSource]})
             </span>
           </label>
@@ -524,14 +524,13 @@ function GithubOAuthSection() {
         <div className="flex flex-col gap-1.5">
           <label htmlFor="ghClientSecret" className="text-sm font-medium text-brand-700 dark:text-brand-300">
             Client secret{" "}
-            <span className="font-normal text-brand-400 dark:text-brand-500">
+            <span className="font-normal text-brand-600 dark:text-brand-400">
               ({SOURCE_LABEL[settings.clientSecretSource]}
               {settings.clientSecretSet ? " — leave blank to keep" : ""})
             </span>
           </label>
-          <input
+          <PasswordInput
             id="ghClientSecret"
-            type="password"
             value={clientSecret}
             onChange={(e) => setClientSecret(e.target.value)}
             placeholder={settings.clientSecretSet ? "••••••••••••" : "Paste the client secret"}
@@ -543,7 +542,7 @@ function GithubOAuthSection() {
         <div className="flex flex-col gap-1.5">
           <label htmlFor="ghStateSecret" className="text-sm font-medium text-brand-700 dark:text-brand-300">
             State secret{" "}
-            <span className="font-normal text-brand-400 dark:text-brand-500">
+            <span className="font-normal text-brand-600 dark:text-brand-400">
               (optional —{" "}
               {settings.stateSecretSource === "none"
                 ? "defaults to the JWT secret"
@@ -551,9 +550,8 @@ function GithubOAuthSection() {
               )
             </span>
           </label>
-          <input
+          <PasswordInput
             id="ghStateSecret"
-            type="password"
             value={stateSecret}
             onChange={(e) => setStateSecret(e.target.value)}
             placeholder="Random string used to sign the OAuth state"
@@ -734,7 +732,7 @@ function NetworkingSection() {
 
   return (
     <div>
-      <p className="text-sm text-brand-500 dark:text-brand-400 mb-4">
+      <p className="text-sm text-brand-600 dark:text-brand-400 mb-4">
         The server's public IP address. Custom domains at a zone apex get an A record (AAAA for IPv6) pointing
         here, and the dashboard shows it in the DNS instructions. Values saved here override{" "}
         <code className="font-mono text-xs">PUBLIC_IP</code> from the API environment and take effect immediately.
@@ -754,7 +752,7 @@ function NetworkingSection() {
           )}
         </span>
         {!settings.effectiveIp && (
-          <span className="text-brand-500 dark:text-brand-400">— apex domains can't be set up automatically.</span>
+          <span className="text-brand-600 dark:text-brand-400">— apex domains can't be set up automatically.</span>
         )}
       </div>
 
@@ -765,7 +763,7 @@ function NetworkingSection() {
         <div className="flex flex-col gap-1.5">
           <label htmlFor="netIpv4" className="text-sm font-medium text-brand-700 dark:text-brand-300">
             Public IPv4{" "}
-            <span className="font-normal text-brand-400 dark:text-brand-500">
+            <span className="font-normal text-brand-600 dark:text-brand-400">
               ({SOURCE_LABEL[settings.publicIpv4Source]}
               {settings.publicIpv4Source === "environment" ? `: ${settings.publicIpv4}` : ""})
             </span>
@@ -785,7 +783,7 @@ function NetworkingSection() {
         <div className="flex flex-col gap-1.5">
           <label htmlFor="netIpv6" className="text-sm font-medium text-brand-700 dark:text-brand-300">
             Public IPv6{" "}
-            <span className="font-normal text-brand-400 dark:text-brand-500">
+            <span className="font-normal text-brand-600 dark:text-brand-400">
               (optional — {SOURCE_LABEL[settings.publicIpv6Source]}
               {settings.publicIpv6Source === "environment" ? `: ${settings.publicIpv6}` : ""})
             </span>
@@ -799,7 +797,7 @@ function NetworkingSection() {
             autoComplete="off"
             className={`font-mono ${INPUT_CLASS}`}
           />
-          <p className="text-xs text-brand-400 dark:text-brand-500">
+          <p className="text-xs text-brand-600 dark:text-brand-400">
             Used for AAAA records only when no IPv4 address is set.
           </p>
         </div>
@@ -857,7 +855,7 @@ function NetworkingSection() {
             </button>
           )}
         </div>
-        <p className="text-xs text-brand-400 dark:text-brand-500 -mt-2">
+        <p className="text-xs text-brand-600 dark:text-brand-400 -mt-2">
           Detect asks ipify.org from the API server and only fills the fields. Behind NAT, a proxy or a load
           balancer the detected address may not be the one domains should point at.
         </p>
@@ -891,7 +889,7 @@ export function SettingsPage() {
               className={`px-4 py-2 text-sm font-medium border-b-2 transition-colors ${
                 tab === t.id
                   ? "border-brand-700 dark:border-brand-200 text-brand-800 dark:text-brand-100"
-                  : "border-transparent text-brand-500 dark:text-brand-400 hover:text-brand-700 dark:hover:text-brand-200"
+                  : "border-transparent text-brand-600 dark:text-brand-400 hover:text-brand-700 dark:hover:text-brand-200"
               }`}
             >
               {t.label}

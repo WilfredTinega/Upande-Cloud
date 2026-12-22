@@ -27,7 +27,7 @@ export function SidebarAccount({ collapsed = false }: { collapsed?: boolean }) {
             <p className="text-sm font-medium text-brand-800 dark:text-brand-200 truncate" title={user?.username}>
               {user?.username ?? "—"}
             </p>
-            <p className="text-xs text-brand-500 dark:text-brand-400 truncate" title={user?.email}>
+            <p className="text-xs text-brand-600 dark:text-brand-400 truncate" title={user?.email}>
               {user?.email ?? "—"}
             </p>
           </div>
@@ -38,7 +38,7 @@ export function SidebarAccount({ collapsed = false }: { collapsed?: boolean }) {
             onClick={logout}
             title="Log out"
             aria-label="Log out"
-            className="shrink-0 w-9 p-2 rounded text-brand-500 dark:text-brand-400 hover:bg-red-50 dark:hover:bg-red-950/30 hover:text-red-600 dark:hover:text-red-400 transition-colors"
+            className="shrink-0 w-9 p-2 rounded text-brand-600 dark:text-brand-400 hover:bg-red-50 dark:hover:bg-red-950/30 hover:text-red-600 dark:hover:text-red-400 transition-colors"
           >
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="h-5 w-5">
               <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />

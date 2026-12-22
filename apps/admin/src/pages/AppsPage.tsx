@@ -9,19 +9,20 @@ import { SearchSelect } from "../components/SearchSelect";
 import { Drawer, DrawerEmpty, DrawerRow } from "../components/Drawer";
 import { SkeletonCards, SkeletonTable } from "../components/Skeleton";
 import { AppDeployHistory } from "../components/AppDeployHistory";
+import { useLiveReload } from "../lib/useLiveReload";
 
 // A labelled key/value row in the detail pane. Renders "—" for empty values.
 function DetailRow({ label, value, mono }: { label: string; value?: React.ReactNode; mono?: boolean }) {
   return (
     <div className="py-2.5 border-b border-brand-100 dark:border-brand-800 last:border-0">
-      <dt className="text-xs uppercase tracking-wide text-brand-400 dark:text-brand-500">{label}</dt>
+      <dt className="text-xs uppercase tracking-wide text-brand-600 dark:text-brand-400">{label}</dt>
       <dd
         className={`mt-1 text-sm text-brand-800 dark:text-brand-200 break-all ${
           mono ? "font-mono text-xs" : ""
         }`}
       >
         {value === undefined || value === null || value === "" ? (
-          <span className="text-brand-400 dark:text-brand-500">—</span>
+          <span className="text-brand-600 dark:text-brand-400">—</span>
         ) : (
           value
         )}
@@ -44,7 +45,7 @@ function AppDetailPane({ app, onClose }: { app: AdminApp | null; onClose: () => 
         >
           <path strokeLinecap="round" strokeLinejoin="round" d="M3.75 6.75h16.5M3.75 12h16.5m-16.5 5.25h16.5" />
         </svg>
-        <p className="text-sm text-brand-400 dark:text-brand-500">
+        <p className="text-sm text-brand-600 dark:text-brand-400">
           Select an app to see its details
         </p>
       </div>
@@ -65,7 +66,7 @@ function AppDetailPane({ app, onClose }: { app: AdminApp | null; onClose: () => 
         <button
           onClick={onClose}
           aria-label="Close details"
-          className="text-brand-400 dark:text-brand-500 hover:text-brand-700 dark:hover:text-brand-200 transition-colors"
+          className="text-brand-600 dark:text-brand-400 hover:text-brand-700 dark:hover:text-brand-200 transition-colors"
         >
           <svg className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24">
             <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
@@ -86,7 +87,7 @@ function AppDetailPane({ app, onClose }: { app: AdminApp | null; onClose: () => 
           label="Created"
           value={app.createdAt ? new Date(app.createdAt).toLocaleString() : undefined}
         />
-        <DetailRow label="Org ID" value={app.project?.organizationId} mono />
+        <DetailRow label="Company ID" value={app.project?.organizationId} mono />
         <DetailRow label="App ID" value={app.id} mono />
       </dl>
       <AppDeployHistory appId={app.id} />
@@ -177,7 +178,7 @@ function SummarySection({
         onClick={onClick}
         className="-mx-2 flex w-[calc(100%+1rem)] items-baseline justify-between rounded px-2 py-1 text-left hover:bg-brand-50 dark:hover:bg-brand-800 transition-colors"
       >
-        <h3 className="text-xs uppercase tracking-wide text-brand-400 dark:text-brand-500">
+        <h3 className="text-xs uppercase tracking-wide text-brand-600 dark:text-brand-400">
           {title}
         </h3>
         <span className="text-2xl font-bold tabular-nums text-brand-900 dark:text-brand-50">
@@ -237,7 +238,7 @@ function SummaryPane({
     <div>
       <div className="sticky top-0 z-10 bg-white dark:bg-brand-900 px-5 pt-5 pb-3 border-b border-brand-100 dark:border-brand-800">
         <h2 className="text-lg font-semibold text-brand-900 dark:text-brand-50">Summary</h2>
-        <p className="text-xs text-brand-400 dark:text-brand-500 mt-0.5">
+        <p className="text-xs text-brand-600 dark:text-brand-400 mt-0.5">
           Platform overview · select an app for details
         </p>
       </div>
@@ -255,10 +256,10 @@ function SummaryPane({
           </div>
         </SummarySection>
 
-        <SummarySection title="Organizations" total={orgs.length} onClick={orgList("All organizations", null)}>
-          <SummaryStat label="Active" count={orgActive} dotClass="bg-green-500" onClick={orgList("Active organizations", "active")} />
+        <SummarySection title="Companies" total={orgs.length} onClick={orgList("All companies", null)}>
+          <SummaryStat label="Active" count={orgActive} dotClass="bg-green-500" onClick={orgList("Active companies", "active")} />
           {orgSuspended > 0 && (
-            <SummaryStat label="Suspended" count={orgSuspended} dotClass="bg-red-500" onClick={orgList("Suspended organizations", "suspended")} />
+            <SummaryStat label="Suspended" count={orgSuspended} dotClass="bg-red-500" onClick={orgList("Suspended companies", "suspended")} />
           )}
         </SummarySection>
 
@@ -341,7 +342,7 @@ function SummaryDrawerBody({
 
   if (view.kind === "orgs") {
     const list = filterForView(view, apps, orgs, users) as Organization[];
-    if (list.length === 0) return <DrawerEmpty>No organizations here.</DrawerEmpty>;
+    if (list.length === 0) return <DrawerEmpty>No companies here.</DrawerEmpty>;
     return (
       <div className="-mx-3">
         {list.map((o) => {
@@ -400,7 +401,7 @@ export function AppsPage() {
   const [orgId, setOrgId] = useState("");
   const [userEmail, setUserEmail] = useState("");
 
-  useEffect(() => {
+  useLiveReload((silent) => {
     Promise.all([
       adminApi.getApps(),
       adminApi.getUsers(),
@@ -412,14 +413,14 @@ export function AppsPage() {
         setOrgs(o.organizations);
       })
       .catch((err: unknown) => {
-        setError(err instanceof Error ? err.message : "Failed to load apps");
+        !silent && setError(err instanceof Error ? err.message : "Failed to load apps");
       })
       .finally(() => setLoading(false));
     adminApi.aiStatus().then(({ enabled }) => setAiEnabled(enabled)).catch(() => setAiEnabled(false));
     // Best-effort: powers the user counts in the summary pane. Falls back to the
     // loaded user list if this fails.
     adminApi.getSystem().then(setSystem).catch(() => setSystem(null));
-  }, []);
+  }, ["companies", "users"]);
 
   // When an organization is selected, the user dropdown lists only that org's
   // members. With no org chosen, it lists everyone.
@@ -488,7 +489,7 @@ export function AppsPage() {
         <SkeletonCards count={3} className="mt-6 grid gap-4 sm:grid-cols-3" cardClassName="h-24" />
         <SkeletonTable
           className="mt-6"
-          columns={["Name", "Subdomain", "Type", "Status", "Org ID", "Created by", "Actions"]}
+          columns={["Name", "Subdomain", "Type", "Status", "Company ID", "Created by", "Actions"]}
         />
       </div>
     );
@@ -524,9 +525,9 @@ export function AppsPage() {
               options={orgs.map((o) => ({ value: o.id, label: o.name }))}
               value={orgId}
               onChange={setOrgId}
-              placeholder="All organizations"
-              allLabel="All organizations"
-              clearLabel="Clear organization filter"
+              placeholder="All companies"
+              allLabel="All companies"
+              clearLabel="Clear company filter"
             />
           </>
         }
@@ -540,7 +541,7 @@ export function AppsPage() {
             </h2>
             <button
               onClick={() => setAiResult(null)}
-              className="text-xs text-brand-500 dark:text-brand-400 hover:underline"
+              className="text-xs text-brand-600 dark:text-brand-400 hover:underline"
             >
               Dismiss
             </button>
@@ -561,7 +562,7 @@ export function AppsPage() {
           {/* Sticky column header: pins flush at the top of this scroll box. */}
           <thead>
             <tr>
-              {["Name", "Subdomain", "Type", "Status", "Org ID", "Created by", "Actions"].map(
+              {["Name", "Subdomain", "Type", "Status", "Company ID", "Created by", "Actions"].map(
                 (col) => (
                   // Override the shared top-10 offset: this table scrolls inside
                   // its own card (no surrounding padding), so the header pins at
@@ -577,7 +578,7 @@ export function AppsPage() {
           <tbody className="divide-y divide-brand-100 dark:divide-brand-800">
             {filtered.length === 0 && (
               <tr>
-                <td colSpan={7} className="px-4 py-8 text-center text-brand-400 dark:text-brand-500">
+                <td colSpan={7} className="px-4 py-8 text-center text-brand-600 dark:text-brand-400">
                   No apps found.
                 </td>
               </tr>
@@ -597,7 +598,7 @@ export function AppsPage() {
                   <td className="px-4 py-3 text-brand-800 dark:text-brand-200 font-medium">
                     {app.name}
                   </td>
-                  <td className="px-4 py-3 font-mono text-brand-500 dark:text-brand-400">
+                  <td className="px-4 py-3 font-mono text-brand-600 dark:text-brand-400">
                     {app.subdomain}
                   </td>
                   <td className="px-4 py-3 text-brand-600 dark:text-brand-400">
@@ -606,7 +607,7 @@ export function AppsPage() {
                   <td className="px-4 py-3">
                     <StatusBadge status={app.status} />
                   </td>
-                  <td className="px-4 py-3 font-mono text-xs text-brand-500 dark:text-brand-400 break-all">
+                  <td className="px-4 py-3 font-mono text-xs text-brand-600 dark:text-brand-400 break-all">
                     {app.project?.organizationId ?? "—"}
                   </td>
                   <td className="px-4 py-3">
@@ -616,7 +617,7 @@ export function AppsPage() {
                       <span className="text-brand-700 dark:text-brand-300 truncate">
                         {app.project?.user?.username ?? "—"}
                       </span>
-                      <span className="text-xs text-brand-400 dark:text-brand-500 tabular-nums">
+                      <span className="text-xs text-brand-600 dark:text-brand-400 tabular-nums">
                         {app.createdAt
                           ? new Date(app.createdAt).toLocaleDateString("en-CA")
                           : "—"}
@@ -626,27 +627,7 @@ export function AppsPage() {
                   <td className="px-4 py-3" onClick={(e) => e.stopPropagation()}>
                     <div className="flex gap-2">
                       {app.status !== "stopped" &&
-                        (confirmStopId === app.id ? (
-                          <span className="flex items-center gap-2">
-                            <span className="text-xs text-brand-600 dark:text-brand-300">
-                              Stop this site?
-                            </span>
-                            <button
-                              disabled={busy}
-                              onClick={() => handleStop(app.id)}
-                              className="text-xs px-3 py-1 rounded bg-red-600 text-white hover:bg-red-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
-                            >
-                              {busy ? "..." : "Yes"}
-                            </button>
-                            <button
-                              disabled={busy}
-                              onClick={() => setConfirmStopId(null)}
-                              className="text-xs px-3 py-1 rounded border border-brand-300 dark:border-brand-600 text-brand-600 dark:text-brand-400 hover:bg-brand-100 dark:hover:bg-brand-700 transition-colors"
-                            >
-                              No
-                            </button>
-                          </span>
-                        ) : (
+                        (
                           <button
                             disabled={busy}
                             onClick={() => setConfirmStopId(app.id)}
@@ -654,7 +635,7 @@ export function AppsPage() {
                           >
                             {busy ? "..." : "Stop"}
                           </button>
-                        ))}
+                        )}
                       {aiEnabled && app.status === "failed" && (
                         <button
                           disabled={analyzingId === app.id}
@@ -700,6 +681,18 @@ export function AppsPage() {
           )}
         </aside>
       </div>
+
+      {confirmStopId && (
+        <ConfirmDialog
+          title="Stop this site?"
+          message={`${apps.find((a) => a.id === confirmStopId)?.name ?? "This site"} goes offline until it is started again.`}
+          confirmLabel="Yes, stop"
+          cancelLabel="No"
+          destructive
+          onConfirm={() => void handleStop(confirmStopId)}
+          onCancel={() => setConfirmStopId(null)}
+        />
+      )}
 
       {alertMsg && (
         <ConfirmDialog

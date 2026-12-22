@@ -5,7 +5,7 @@ import type { App } from "../types";
 
 const INPUT =
   "px-3 py-2 rounded border border-brand-300 dark:border-brand-600 bg-white dark:bg-brand-800 text-brand-900 dark:text-brand-50 text-sm font-mono placeholder-brand-400 dark:placeholder-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500 transition-colors";
-const LABEL = "text-xs font-semibold text-brand-500 dark:text-brand-400 uppercase tracking-wider";
+const LABEL = "text-xs font-semibold text-brand-600 dark:text-brand-400 uppercase tracking-wider";
 
 /**
  * Per-app deploy health check. After every deploy the new container is started

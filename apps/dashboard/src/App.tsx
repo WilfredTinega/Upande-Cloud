@@ -18,6 +18,15 @@ import { ErrorsPage } from "./pages/ErrorsPage";
 import { ErrorDetailPage } from "./pages/ErrorDetailPage";
 import { AccountPage } from "./pages/AccountPage";
 import { SupportPage } from "./pages/SupportPage";
+import { NodeRedAdminPage } from "./pages/NodeRedAdminPage";
+import { MailPage } from "./pages/MailPage";
+import {
+  ErpnextBenchPage,
+  ErpnextBenchesPage,
+  ErpnextHomePage,
+  ErpnextSitePage,
+} from "./pages/Erpnext";
+import { TeamPage } from "./pages/TeamPage";
 import { SupportProvider } from "./context/SupportContext";
 import { SupportWidget } from "./components/SupportWidget";
 
@@ -61,6 +70,14 @@ function AppRoutes() {
         <Route path="errors" element={<ErrorsPage />} />
         <Route path="notifications/:id" element={<ErrorDetailPage />} />
         <Route path="support" element={<SupportPage />} />
+        <Route path="nodered-admin/:page?" element={<NodeRedAdminPage />} />
+        <Route path="mail" element={<MailPage />} />
+        <Route path="erpnext" element={<ErpnextHomePage />} />
+        <Route path="erpnext/benches" element={<ErpnextBenchesPage />} />
+        <Route path="erpnext/benches/:bench/:tab?/:job?" element={<ErpnextBenchPage />} />
+        <Route path="erpnext/sites/:bench/:site/:tab?/:job?" element={<ErpnextSitePage />} />
+        <Route path="erpnext/*" element={<Navigate to="/erpnext" replace />} />
+        <Route path="team" element={<TeamPage />} />
         <Route path="account" element={<AccountPage />} />
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />

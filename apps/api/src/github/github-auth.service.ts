@@ -1,3 +1,4 @@
+import { assertApproved } from '../common/approval.util';
 import { BadRequestException, Injectable } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { Prisma } from '@prisma/client';
@@ -133,7 +134,7 @@ export class GithubAuthService {
       if (orgSlug.length < 2) {
         throw new GithubLoginError(
           'ORG_REQUIRED',
-          'Enter your organization slug before signing up with GitHub.',
+          'Enter your company slug before signing up with GitHub.',
           mode,
         );
       }
@@ -207,6 +208,13 @@ export class GithubAuthService {
     if (user.status === 'suspended') {
       throw new GithubLoginError('UNAUTHORIZED', 'Account suspended', state.m);
     }
+    // New GitHub sign-ups wait for approval like any other sign-up.
+    try {
+      await assertApproved(this.prisma, user);
+    } catch (e) {
+      const code = (e as { response?: { code?: string; message?: string } }).response;
+      throw new GithubLoginError(code?.code ?? 'ACCOUNT_PENDING', code?.message ?? 'Waiting for approval', state.m);
+    }
 
     await this.auditService.log({
       actorUserId: user.id,
@@ -272,7 +280,7 @@ export class GithubAuthService {
     if (state.m !== 'signup' || !state.o) {
       throw new GithubLoginError(
         'GITHUB_NO_ACCOUNT',
-        'No Upande Cloud account is linked to this GitHub account. Sign up with GitHub (you will need your organization slug), or sign in with your password first.',
+        'No Upande Cloud account is linked to this GitHub account. Sign up with GitHub (you will need your company slug), or sign in with your password first.',
         'signup',
       );
     }
@@ -301,7 +309,7 @@ export class GithubAuthService {
             email,
             passwordHash,
             role: 'user',
-            status: 'active',
+            status: 'pending',
             githubId,
           },
         });
@@ -342,14 +350,14 @@ export class GithubAuthService {
     if (!organization) {
       throw new GithubLoginError(
         'ORG_NOT_FOUND',
-        'No organization with that slug. Check the slug or ask your admin to create it.',
+        'No company with that slug. Check the slug or ask your admin to create it.',
         mode,
       );
     }
     if (organization.status === 'suspended') {
       throw new GithubLoginError(
         'ORG_SUSPENDED',
-        'This organization is suspended and cannot accept new members.',
+        'This company is suspended and cannot accept new members.',
         mode,
       );
     }

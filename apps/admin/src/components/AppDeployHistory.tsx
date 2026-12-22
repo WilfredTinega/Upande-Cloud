@@ -14,7 +14,7 @@ function statusClass(status: AdminDeployment["status"]): string {
     case "building":
       return "text-yellow-700 dark:text-yellow-400";
     default:
-      return "text-brand-500 dark:text-brand-400";
+      return "text-brand-600 dark:text-brand-400";
   }
 }
 
@@ -76,7 +76,7 @@ export function AppDeployHistory({ appId }: { appId: string }) {
 
   return (
     <div className="px-5 pb-5">
-      <h3 className="text-xs uppercase tracking-wide text-brand-400 dark:text-brand-500 mb-2">
+      <h3 className="text-xs uppercase tracking-wide text-brand-600 dark:text-brand-400 mb-2">
         Deploy history
       </h3>
       {error && <p className="text-xs text-red-600 dark:text-red-400">{error}</p>}
@@ -88,7 +88,7 @@ export function AppDeployHistory({ appId }: { appId: string }) {
         </div>
       )}
       {items && items.length === 0 && (
-        <p className="text-xs text-brand-400 dark:text-brand-500">No deployments yet.</p>
+        <p className="text-xs text-brand-600 dark:text-brand-400">No deployments yet.</p>
       )}
       {items && items.length > 0 && (
         <ul className="flex flex-col divide-y divide-brand-100 dark:divide-brand-800">
@@ -104,11 +104,11 @@ export function AppDeployHistory({ appId }: { appId: string }) {
                   <span className="font-mono text-brand-600 dark:text-brand-300">
                     {d.commitSha ? d.commitSha.slice(0, 7) : d.ref ?? "—"}
                   </span>
-                  <span className="ml-auto tabular-nums text-brand-400 dark:text-brand-500">
+                  <span className="ml-auto tabular-nums text-brand-600 dark:text-brand-400">
                     {duration(d.durationMs)}
                   </span>
                 </div>
-                <div className="text-xs text-brand-500 dark:text-brand-400 truncate">
+                <div className="text-xs text-brand-600 dark:text-brand-400 truncate">
                   {trigger(d)} · {new Date(d.startedAt ?? d.createdAt).toLocaleString()}
                 </div>
               </button>

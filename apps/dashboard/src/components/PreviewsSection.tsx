@@ -10,7 +10,7 @@ import type { App, PreviewItem, PreviewList, PreviewProtection, PromoteCheck } f
 import { LockIcon, PreviewProtectionControl } from "./PreviewProtectionControl";
 
 const TH =
-  "text-left px-4 py-3 text-xs font-semibold text-brand-500 dark:text-brand-400 uppercase tracking-wider whitespace-nowrap";
+  "text-left px-4 py-3 text-xs font-semibold text-brand-600 dark:text-brand-400 uppercase tracking-wider whitespace-nowrap";
 const BTN =
   "px-2.5 py-1 rounded border border-brand-300 dark:border-brand-600 text-brand-600 dark:text-brand-300 text-xs font-medium hover:bg-brand-50 dark:hover:bg-brand-800 disabled:opacity-50 disabled:cursor-not-allowed transition-colors";
 
@@ -190,9 +190,9 @@ export function PreviewsSection({ app, onPromoted }: { app: App; onPromoted?: ()
       {data === null && !error ? (
         <SkeletonTable columns={["Branch", "URL", "Status", "Last deploy", ""]} rows={2} />
       ) : error && !data ? (
-        <p className="text-sm text-red-500 dark:text-red-400">{error}</p>
+        <p className="text-sm text-red-600 dark:text-red-400">{error}</p>
       ) : data && !data.supported ? (
-        <p className="text-sm text-brand-500 dark:text-brand-400">{data.unsupportedReason}</p>
+        <p className="text-sm text-brand-600 dark:text-brand-400">{data.unsupportedReason}</p>
       ) : data ? (
         <>
           <form onSubmit={onSubmit} className="flex flex-wrap items-center gap-2 mb-3">
@@ -239,7 +239,7 @@ export function PreviewsSection({ app, onPromoted }: { app: App; onPromoted?: ()
             >
               Refresh
             </button>
-            <span className="text-xs text-brand-400 dark:text-brand-500">
+            <span className="text-xs text-brand-600 dark:text-brand-400">
               {data.previews.length}/{data.limits.perApp} for this app · {data.limits.orgUsed}/
               {data.limits.perOrg} in your organization
             </span>
@@ -250,7 +250,7 @@ export function PreviewsSection({ app, onPromoted }: { app: App; onPromoted?: ()
           )}
 
           {data.previews.length === 0 ? (
-            <p className="text-sm text-brand-400 dark:text-brand-500">No active previews.</p>
+            <p className="text-sm text-brand-600 dark:text-brand-400">No active previews.</p>
           ) : (
             <div className="bg-white dark:bg-brand-900 rounded-lg border border-brand-200 dark:border-brand-700 overflow-x-auto scrollbar-hide">
               <table className="w-full text-sm">
@@ -276,7 +276,7 @@ export function PreviewsSection({ app, onPromoted }: { app: App; onPromoted?: ()
                         <td className="px-4 py-3 font-mono text-xs text-brand-700 dark:text-brand-300 whitespace-nowrap">
                           {p.branch}
                           {p.commitSha && (
-                            <span className="block text-[11px] text-brand-400 dark:text-brand-500">
+                            <span className="block text-[11px] text-brand-600 dark:text-brand-400">
                               {p.commitSha.slice(0, 7)}
                             </span>
                           )}
@@ -300,7 +300,7 @@ export function PreviewsSection({ app, onPromoted }: { app: App; onPromoted?: ()
                             </span>
                           )}
                           {p.hasDatabase && (
-                            <span className="block text-[11px] text-brand-400 dark:text-brand-500">
+                            <span className="block text-[11px] text-brand-600 dark:text-brand-400">
                               throwaway database
                             </span>
                           )}
@@ -308,10 +308,10 @@ export function PreviewsSection({ app, onPromoted }: { app: App; onPromoted?: ()
                         <td className="px-4 py-3 whitespace-nowrap" title={p.lastDeployment?.errorReason ?? undefined}>
                           <span className={deployStatusBadge(p.status)}>{p.status}</span>
                           {p.status === "live" && p.lastDeployment?.status === "failed" && (
-                            <span className="block text-[11px] text-red-500 dark:text-red-400">last deploy failed</span>
+                            <span className="block text-[11px] text-red-600 dark:text-red-400">last deploy failed</span>
                           )}
                         </td>
-                        <td className="px-4 py-3 text-xs text-brand-500 dark:text-brand-400 whitespace-nowrap">
+                        <td className="px-4 py-3 text-xs text-brand-600 dark:text-brand-400 whitespace-nowrap">
                           {relativeTime(p.lastDeployment?.createdAt ?? p.lastDeployedAt)}
                         </td>
                         <td className="px-4 py-3 text-right whitespace-nowrap">

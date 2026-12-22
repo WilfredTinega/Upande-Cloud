@@ -32,7 +32,7 @@ export function ForgotPasswordPage() {
       <div className="w-full max-w-sm">
         <div className="mb-8 text-center">
           <h1 className="text-2xl font-bold text-brand-900 dark:text-brand-50">Reset password</h1>
-          <p className="mt-1 text-sm text-brand-500 dark:text-brand-400">
+          <p className="mt-1 text-sm text-brand-600 dark:text-brand-400">
             Enter your email and we will send a reset link.
           </p>
         </div>
@@ -86,7 +86,7 @@ export function ForgotPasswordPage() {
           </form>
         </div>
 
-        <p className="mt-4 text-center text-sm text-brand-500 dark:text-brand-400">
+        <p className="mt-4 text-center text-sm text-brand-600 dark:text-brand-400">
           Remembered it?{" "}
           <Link to="/login" className="text-brand-700 dark:text-brand-300 font-medium hover:underline">
             Back to sign in

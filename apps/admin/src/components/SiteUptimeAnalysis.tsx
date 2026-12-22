@@ -43,7 +43,7 @@ interface SiteAnalysis {
   }[];
 }
 
-const SECTION = "text-xs font-semibold uppercase tracking-wide text-brand-400 dark:text-brand-500 mb-2";
+const SECTION = "text-xs font-semibold uppercase tracking-wide text-brand-600 dark:text-brand-400 mb-2";
 const ms = (v: number | null) => (v == null ? "—" : `${v} ms`);
 
 /** One site's uptime analysis: headline stats, availability, latency, status codes, down reasons, incidents. */
@@ -113,7 +113,7 @@ export function SiteUptimeAnalysis({ appId, initialRange }: { appId: string; ini
             className="rounded-lg border border-brand-200 dark:border-brand-700 bg-white dark:bg-brand-900 px-3 py-2"
           >
             <div className="text-lg font-semibold tabular-nums text-brand-800 dark:text-brand-100">{s.value}</div>
-            <div className="text-[0.7rem] uppercase tracking-wide font-medium text-brand-500 dark:text-brand-400">
+            <div className="text-[0.7rem] uppercase tracking-wide font-medium text-brand-600 dark:text-brand-400">
               {s.label}
             </div>
           </div>
@@ -136,7 +136,7 @@ export function SiteUptimeAnalysis({ appId, initialRange }: { appId: string; ini
       <section>
         <h3 className={SECTION}>Status codes</h3>
         {data.statusCodes.length === 0 ? (
-          <p className="text-sm text-brand-400 dark:text-brand-500">No checks in this range.</p>
+          <p className="text-sm text-brand-600 dark:text-brand-400">No checks in this range.</p>
         ) : (
           <table className="w-full text-sm">
             <tbody className="divide-y divide-brand-100 dark:divide-brand-800">
@@ -146,7 +146,7 @@ export function SiteUptimeAnalysis({ appId, initialRange }: { appId: string; ini
                   <td className="py-1.5 text-right tabular-nums text-brand-600 dark:text-brand-300">
                     {r.count.toLocaleString()}
                   </td>
-                  <td className="py-1.5 pl-3 w-24 text-right tabular-nums text-brand-400 dark:text-brand-500">
+                  <td className="py-1.5 pl-3 w-24 text-right tabular-nums text-brand-600 dark:text-brand-400">
                     {formatPct(totalCodes ? (r.count / totalCodes) * 100 : null)}
                   </td>
                 </tr>
@@ -159,13 +159,13 @@ export function SiteUptimeAnalysis({ appId, initialRange }: { appId: string; ini
       <section>
         <h3 className={SECTION}>Down reasons</h3>
         {data.errors.length === 0 ? (
-          <p className="text-sm text-brand-400 dark:text-brand-500">None in this range.</p>
+          <p className="text-sm text-brand-600 dark:text-brand-400">None in this range.</p>
         ) : (
           <ul className="divide-y divide-brand-100 dark:divide-brand-800">
             {data.errors.map((e) => (
               <li key={e.error} className="py-1.5 flex items-start justify-between gap-3 text-sm">
                 <span className="text-brand-700 dark:text-brand-200 break-words">{e.error}</span>
-                <span className="shrink-0 text-right tabular-nums text-brand-500 dark:text-brand-400">
+                <span className="shrink-0 text-right tabular-nums text-brand-600 dark:text-brand-400">
                   {e.count}× · {new Date(e.lastSeenAt).toLocaleString()}
                 </span>
               </li>
@@ -177,19 +177,19 @@ export function SiteUptimeAnalysis({ appId, initialRange }: { appId: string; ini
       <section>
         <h3 className={SECTION}>Incidents</h3>
         {data.incidents.length === 0 ? (
-          <p className="text-sm text-brand-400 dark:text-brand-500">No incidents in this range.</p>
+          <p className="text-sm text-brand-600 dark:text-brand-400">No incidents in this range.</p>
         ) : (
           <ul className="divide-y divide-brand-100 dark:divide-brand-800">
             {data.incidents.map((i) => (
               <li key={i.start} className="py-1.5 text-sm">
                 <div className="flex items-center justify-between gap-3">
                   <span className="text-brand-700 dark:text-brand-200">{new Date(i.start).toLocaleString()}</span>
-                  <span className="tabular-nums text-brand-500 dark:text-brand-400">
+                  <span className="tabular-nums text-brand-600 dark:text-brand-400">
                     {i.ongoing ? "Ongoing · " : ""}
                     {formatDuration(i.durationSeconds)}
                   </span>
                 </div>
-                {i.reason && <div className="text-xs text-brand-500 dark:text-brand-400">{i.reason}</div>}
+                {i.reason && <div className="text-xs text-brand-600 dark:text-brand-400">{i.reason}</div>}
               </li>
             ))}
           </ul>

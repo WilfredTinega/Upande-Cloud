@@ -21,6 +21,8 @@ enum OrganizationPlan {
 enum OrganizationStatus {
   active
   suspended
+  // Signed up and waiting for a platform admin to approve it.
+  pending
 }
 
 enum UserRole {
@@ -29,9 +31,19 @@ enum UserRole {
   superadmin
 }
 
+// A person's role inside their organization (separate from the platform role).
+// Owners and admins manage the organization's users from the dashboard.
+enum OrgRole {
+  owner
+  admin
+  member
+}
+
 enum UserStatus {
   active
   suspended
+  // Registered and waiting for a platform admin to approve the account.
+  pending
 }
 
 enum AppType {
@@ -94,15 +106,38 @@ model Organization {
   quota                Quota?
   dnsZones             DnsZone[]
   supportConversations SupportConversation[]
+  addons               OrgAddon[]
+}
+
+// Optional add-ons an administrator turns on per organization.
+// "nodered-admin": the organization's own Node-RED user admin (NUM), which then
+// manages the editor logins of all its Node-RED apps.
+model OrgAddon {
+  organizationId   String
+  addon            String
+  enabled          Boolean  @default(false)
+  // Password of the add-on's built-in administrator (NUM's "administrator"),
+  // encrypted (encrypt.util), so the dashboard can sign straight in.
+  adminPasswordEnc String?
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@id([organizationId, addon])
 }
 
 model User {
   id                 String     @id @default(cuid())
   organizationId     String
   username           String     @unique
+  // Given at sign-up; the username is made from them.
+  firstName          String?
+  lastName           String?
   email              String     @unique
   passwordHash       String
   role               UserRole   @default(user)
+  orgRole            OrgRole    @default(member)
   status             UserStatus @default(active)
   // When true, the user is forced to set a new password before they can use the
   // app. Set for the auto-seeded default admin and whenever an admin resets a
@@ -141,6 +176,8 @@ enum NotificationType {
   deployment_failed
   // A new support-chat message from the other side (admin -> user, user -> admin).
   support_message
+  // A new account or organization is waiting for approval (sent to admins).
+  signup_pending
 }
 
 // An in-app notice shown to a user. Used to tell a user when an admin signed in
@@ -262,6 +299,16 @@ model App {
   // the admin account's password is set through the platform. Plaintext is never
   // persisted.
   noderedAdminPasswordEnc String?
+
+  // Administrator login of any other app type, set from the app page. The
+  // password is stored encrypted (encrypt.util) so "Login as administrator"
+  // can sign in server-side and hand the browser the session (?sid=…), the
+  // way Frappe Cloud logs into a site. adminPasswordEnvKey is the env var the
+  // app's code reads its admin password from (found by scanning the source on
+  // upload/deploy); when set, saving the password also sets that variable.
+  adminUsername       String?
+  adminPasswordEnc    String?
+  adminPasswordEnvKey String?
 
   // Health check run after every deploy against the NEW container, inside the
   // Docker network (container IP), before it replaces the running one.

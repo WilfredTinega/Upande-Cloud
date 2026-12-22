@@ -131,14 +131,14 @@ export function SupportPage() {
             ))}
           </div>
           {visible.length === 0 ? (
-            <p className="px-4 py-8 text-sm text-center text-brand-400 dark:text-brand-500">
+            <p className="px-4 py-8 text-sm text-center text-brand-600 dark:text-brand-400">
               {conversations.length === 0 ? "No conversations yet." : "Nothing here."}
             </p>
           ) : (
             <div className="flex-1 min-h-0 overflow-y-auto">
               {groups.map((g) => (
                 <section key={g.key}>
-                  <h3 className="sticky top-0 z-[1] flex items-center gap-2 px-4 py-1.5 bg-brand-50 dark:bg-brand-950 border-b border-brand-100 dark:border-brand-800 text-[0.7rem] font-semibold uppercase tracking-wide text-brand-500 dark:text-brand-400">
+                  <h3 className="sticky top-0 z-[1] flex items-center gap-2 px-4 py-1.5 bg-brand-50 dark:bg-brand-950 border-b border-brand-100 dark:border-brand-800 text-[0.7rem] font-semibold uppercase tracking-wide text-brand-600 dark:text-brand-400">
                     <span className="flex-1 min-w-0 truncate">{g.label}</span>
                     <span className="font-normal normal-case">{g.conversations.length}</span>
                     {g.unread > 0 && (
@@ -176,11 +176,11 @@ export function SupportPage() {
                             )}
                           </div>
                           {c.lastMessage && (
-                            <p className="mt-0.5 text-xs text-brand-500 dark:text-brand-400 truncate">
+                            <p className="mt-0.5 text-xs text-brand-600 dark:text-brand-400 truncate">
                               <span className="font-medium">{c.lastMessage.authorName}:</span> {c.lastMessage.preview}
                             </p>
                           )}
-                          <div className="mt-1 flex items-center gap-2 text-[0.7rem] text-brand-400 dark:text-brand-500">
+                          <div className="mt-1 flex items-center gap-2 text-[0.7rem] text-brand-600 dark:text-brand-400">
                             <StatusPill status={c.status} />
                             <ResolutionBadge resolution={c.resolution} status={c.status} />
                             <span>{relTime(c.lastMessageAt)}</span>
@@ -199,7 +199,7 @@ export function SupportPage() {
         <div className="flex-1 min-w-0 rounded-lg border border-brand-200 dark:border-brand-700 bg-white dark:bg-brand-900 overflow-hidden">
           {!selectedId ? (
             <div className="h-full flex flex-col items-center justify-center gap-3 p-6 text-center">
-              <p className="text-sm text-brand-500 dark:text-brand-400">Select a conversation.</p>
+              <p className="text-sm text-brand-600 dark:text-brand-400">Select a conversation.</p>
               <button onClick={() => setShowNew(true)} className={btnSecondary}>
                 New conversation
               </button>
@@ -239,7 +239,7 @@ export function SupportPage() {
                         {thread.conversation.title}
                       </h2>
                     </div>
-                    <p className="text-xs text-brand-400 dark:text-brand-500">
+                    <p className="text-xs text-brand-600 dark:text-brand-400">
                       Started {new Date(thread.conversation.createdAt).toLocaleString()}
                       {thread.conversation.createdBy ? ` by ${thread.conversation.createdBy.username}` : ""}
                       {!live && " · reconnecting…"}

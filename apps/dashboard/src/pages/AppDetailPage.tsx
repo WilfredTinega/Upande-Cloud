@@ -20,14 +20,17 @@ import { UptimeSection } from "../components/UptimeSection";
 import { PreviewsSection } from "../components/PreviewsSection";
 import { GithubIntegrationSection } from "../components/GithubIntegrationSection";
 import { EnvVarsSection } from "../components/EnvVarsSection";
-import { Breadcrumbs, SectionCrumb, useSections } from "../components/Breadcrumbs";
+import { TopBarCrumbs, SectionCrumb, useSections } from "../components/Breadcrumbs";
+import { AdminPasswordDialog } from "../components/AdminPasswordDialog";
 import { FrameworkDetectCard } from "../components/FrameworkDetectCard";
 import type { FrameworkDetection } from "../types";
-import { DeployTiming } from "../components/DeployTiming";
 import { playSuccessBeep, playFailureBeep } from "../lib/sound";
 import type { App, Deployment, AppStatus, DeploymentHistoryItem } from "../types";
 import { Select } from "../components/Select";
 import { Skeleton, SkeletonCards, SkeletonLines } from "../components/Skeleton";
+import { MAX_UPLOAD_FILES, tooManyFilesMessage, type PickedFolder } from "../lib/uploadFilter";
+import { FolderDropzone } from "../components/FolderDropzone";
+import { Modal } from "../components/Modal";
 
 // ---- Status badges ----
 
@@ -156,7 +159,7 @@ function TokensSection({ appId }: { appId: string }) {
           </div>
           <button
             onClick={() => setPlaintextToken(null)}
-            className="mt-2 text-xs text-green-600 dark:text-green-400 hover:underline"
+            className="mt-2 text-xs text-green-700 dark:text-green-400 hover:underline"
           >
             Dismiss
           </button>
@@ -214,11 +217,11 @@ function TokensSection({ appId }: { appId: string }) {
       )}
 
       {tokenError && (
-        <p className="text-sm text-red-500 dark:text-red-400">{tokenError}</p>
+        <p className="text-sm text-red-600 dark:text-red-400">{tokenError}</p>
       )}
 
       {!loadingTokens && !tokenError && tokens.length === 0 && (
-        <p className="text-sm text-brand-400 dark:text-brand-500">No deploy tokens yet.</p>
+        <p className="text-sm text-brand-600 dark:text-brand-400">No deploy tokens yet.</p>
       )}
 
       {!loadingTokens && !tokenError && tokens.length > 0 && (
@@ -226,8 +229,8 @@ function TokensSection({ appId }: { appId: string }) {
           <table className="w-full text-sm">
             <thead>
               <tr className="border-b border-brand-200 dark:border-brand-700">
-                <th className="text-left px-4 py-2.5 text-xs font-semibold text-brand-500 dark:text-brand-400 uppercase tracking-wider">Name</th>
-                <th className="text-left px-4 py-2.5 text-xs font-semibold text-brand-500 dark:text-brand-400 uppercase tracking-wider">Last used</th>
+                <th className="text-left px-4 py-2.5 text-xs font-semibold text-brand-600 dark:text-brand-400 uppercase tracking-wider">Name</th>
+                <th className="text-left px-4 py-2.5 text-xs font-semibold text-brand-600 dark:text-brand-400 uppercase tracking-wider">Last used</th>
               </tr>
             </thead>
             <tbody>
@@ -237,7 +240,7 @@ function TokensSection({ appId }: { appId: string }) {
                   className={idx < tokens.length - 1 ? "border-b border-brand-100 dark:border-brand-800" : ""}
                 >
                   <td className="px-4 py-2.5 font-medium text-brand-800 dark:text-brand-200">{t.name}</td>
-                  <td className="px-4 py-2.5 text-brand-500 dark:text-brand-400 text-xs">
+                  <td className="px-4 py-2.5 text-brand-600 dark:text-brand-400 text-xs">
                     {t.lastUsedAt ? new Date(t.lastUsedAt).toLocaleString() : "Never"}
                   </td>
                 </tr>
@@ -316,7 +319,7 @@ function LogViewer({
         es = await appsApi.getLogs(appId);
       } catch {
         // No stream ticket (offline / signed out): retry unless finished.
-        if (!doneRef.current) retryRef.current = setTimeout(() => void open(), 3000);
+        if (!doneRef.current) retryRef.current = setTimeout(() => void open(), 1000);
         return;
       }
       if (doneRef.current) {
@@ -325,6 +328,11 @@ function LogViewer({
       }
       if (esRef.current) esRef.current.close();
       esRef.current = es;
+      // Each connection replays the deployment's log from its first line.
+      // After a reconnect, lines already on screen are matched one by one and
+      // only the new ones are added, so the log never blanks or repeats.
+      // A different first lines means a different deployment: show that one.
+      let replayed = 0;
 
       es.onopen = () => {
         failures = 0;
@@ -354,8 +362,17 @@ function LogViewer({
           onFinished?.(); // let the parent refresh status + deployments
           return;
         }
+        const shown = linesRef.current;
+        if (replayed < shown.length) {
+          if (shown[replayed] === data) {
+            replayed += 1;
+            return;
+          }
+          linesRef.current = shown.slice(0, replayed);
+        }
+        replayed += 1;
         linesRef.current = [...linesRef.current, data];
-        setLines((prev) => [...prev, data]);
+        setLines(linesRef.current);
       };
 
       // Default (unnamed) SSE events arrive via onmessage. Also listen for a
@@ -366,19 +383,16 @@ function LogViewer({
       es.onerror = () => {
         setConnected(false);
         es.close();
-        // The connection dropped mid-stream (proxy timeout, network blip). If
-        // the deploy isn't done, reconnect shortly — the server replays the
-        // full backlog, so we just reset and resync rather than freezing on
-        // "Connecting…". This is the fix for the log getting stuck.
-        // Exponential backoff (1.5s → 30s) so a stream that keeps failing
-        // (deleted app, expired session) doesn't hammer the API.
+        // The connection dropped mid-stream. Routine during a deploy on a
+        // machine that also runs the browser: each container start/stop makes
+        // Chrome report a network change and cut open streams. Reconnect
+        // quickly and keep the lines on screen; the replay fills in the rest.
+        // Backoff (0.5s → 8s) only so a stream that keeps failing (deleted
+        // app, expired session) doesn't hammer the API.
         if (!doneRef.current) {
-          const delay = Math.min(1500 * 2 ** failures, 30000);
+          const delay = Math.min(500 * 2 ** failures, 8000);
           failures += 1;
-          retryRef.current = setTimeout(() => {
-            setLines([]);
-            void open();
-          }, delay);
+          retryRef.current = setTimeout(() => void open(), delay);
         }
       };
     };
@@ -468,6 +482,42 @@ function LogViewer({
   const { preamble, stages } = parseLog(lines);
   const visiblePreamble = preamble.filter((b) => showDebug || !b.debug);
 
+  // Copy what the panel shows: runtime output, or the deploy log as
+  // "time  line" (debug lines only while they are shown).
+  const [copied, setCopied] = useState(false);
+  async function handleCopy() {
+    let text: string;
+    if (showRuntime) {
+      text = (runtimeLines ?? []).join("\n");
+    } else {
+      text = lines
+        .map((raw) => {
+          const sep = raw.indexOf("\x1f");
+          const ts = raw.startsWith("@ts:") && sep > 0 ? Number(raw.slice(4, sep)) : NaN;
+          const body = sep > 0 && raw.startsWith("@ts:") ? raw.slice(sep + 1) : raw;
+          return { ts, body };
+        })
+        .filter(({ body }) => showDebug || !/^(\[debug\]|@debug)/.test(body))
+        .map(({ ts, body }) => {
+          const time = Number.isFinite(ts) ? new Date(ts).toLocaleTimeString([], { hour12: false }) : "";
+          const readable = body
+            .replace(/^@stage /, "▸ ")
+            .replace(/^@ok ([^|]*)\|?(.*)$/, "✓ $1 $2")
+            .replace(/^@fail ([^|]*)\|?(.*)$/, "✗ $1 $2")
+            .replace(/^@(info|warn|debug) /, "");
+          return time ? `${time}  ${readable}` : readable;
+        })
+        .join("\n");
+    }
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1500);
+    } catch {
+      setCopied(false);
+    }
+  }
+
   return (
     <section className="flex flex-col h-full min-h-0">
       <div className="flex items-center justify-between mb-3 shrink-0">
@@ -484,7 +534,7 @@ function LogViewer({
                 ].join(" ")}
                 title={runtimeRunning ? "Live container output" : "No running container"}
               />
-              <span className="text-xs text-brand-400 dark:text-brand-500">
+              <span className="text-xs text-brand-600 dark:text-brand-400">
                 {runtimeRunning
                   ? runtimeLoading
                     ? "Refreshing…"
@@ -501,13 +551,31 @@ function LogViewer({
                 ].join(" ")}
                 title={finished ? "Finished" : connected ? "Streaming" : "Reconnecting"}
               />
-              <span className="text-xs text-brand-400 dark:text-brand-500">
+              <span className="text-xs text-brand-600 dark:text-brand-400">
                 {finished ? "Finished" : connected ? "Live" : "Reconnecting…"}
               </span>
             </>
           )}
         </div>
         <div className="flex gap-2">
+          <button
+            type="button"
+            onClick={handleCopy}
+            title={copied ? "Copied" : "Copy to clipboard"}
+            aria-label={copied ? "Copied" : "Copy to clipboard"}
+            className="inline-flex items-center justify-center w-8 rounded border border-brand-300 dark:border-brand-600 text-brand-600 dark:text-brand-400 hover:bg-brand-50 dark:hover:bg-brand-800 transition-colors"
+          >
+            {copied ? (
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="h-4 w-4 text-lime-600">
+                <path d="m5 12 5 5L20 7" />
+              </svg>
+            ) : (
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="h-4 w-4">
+                <rect x="9" y="9" width="11" height="11" rx="2" />
+                <path d="M5 15V5a2 2 0 0 1 2-2h10" />
+              </svg>
+            )}
+          </button>
           {canShowRuntime && (
             <button
               onClick={() => setShowRuntime((r) => !r)}
@@ -654,6 +722,32 @@ export function AppDetailPage() {
   const [error, setError] = useState<string | null>(null);
 
   const [deploying, setDeploying] = useState(false);
+  const [uploading, setUploading] = useState(false);
+  // Refresh: refetches the app and remounts every section so each reloads.
+  const [refreshKey, setRefreshKey] = useState(0);
+  const [refreshing, setRefreshing] = useState(false);
+  // Admin password dialog; loginAfterSave = opened from "Login as administrator".
+  const [adminPwOpen, setAdminPwOpen] = useState<null | { loginAfterSave: boolean }>(null);
+  // Header "…" menu: Access site / Login as administrator / Admin password.
+  const [moreOpen, setMoreOpen] = useState(false);
+  const moreRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!moreOpen) return;
+    const close = (e: MouseEvent | KeyboardEvent) => {
+      if (e instanceof KeyboardEvent ? e.key === "Escape" : !moreRef.current?.contains(e.target as Node)) {
+        setMoreOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", close);
+    document.addEventListener("keydown", close);
+    return () => {
+      document.removeEventListener("mousedown", close);
+      document.removeEventListener("keydown", close);
+    };
+  }, [moreOpen]);
+  // "Upload new code" popup: open flag + the folder chosen in it.
+  const [uploadOpen, setUploadOpen] = useState(false);
+  const [uploadFolder, setUploadFolder] = useState<PickedFolder | null>(null);
   const [migrating, setMigrating] = useState(false);
   const [stopping, setStopping] = useState(false);
   const [restarting, setRestarting] = useState(false);
@@ -684,6 +778,7 @@ export function AppDetailPage() {
     app?.githubRepoFullName,
     loading,
     editing,
+    refreshKey,
   ]);
   // Framework detection of the app's source (Configuration → Detect framework).
   const [fw, setFw] = useState<{ detection: FrameworkDetection; warnings: string[] } | null>(null);
@@ -803,10 +898,25 @@ export function AppDetailPage() {
   // Sign into the deployed app as its administrator. We open the destination tab
   // synchronously (inside the click) so the browser doesn't treat it as a popup,
   // then point it at the app's login page once the API responds.
+  async function handleRefresh() {
+    setRefreshing(true);
+    try {
+      await fetchApp();
+      setRefreshKey((k) => k + 1);
+    } finally {
+      setRefreshing(false);
+    }
+  }
+
   async function handleAdminLogin() {
     const tab = window.open("", "_blank");
     try {
       const info = await appsApi.adminLogin(appId);
+      if (info.mode === "credentials_needed") {
+        tab?.close();
+        setAdminPwOpen({ loginAfterSave: true });
+        return;
+      }
       if (!tab) {
         // Popup blocked — fall back to navigating the current tab.
         window.location.assign(info.redirectUrl);
@@ -831,6 +941,32 @@ export function AppDetailPage() {
     } finally {
       setDeploying(false);
     }
+  }
+
+  // Upload apps: replace the stored source with a newly picked folder, then deploy it.
+  async function handleUploadAndDeploy() {
+    const files = uploadFolder?.files ?? [];
+    if (files.length === 0) {
+      toast.error("That folder has no files to upload.");
+      return;
+    }
+    if (files.length > MAX_UPLOAD_FILES) {
+      toast.error(tooManyFilesMessage(files.length));
+      return;
+    }
+    setUploading(true);
+    try {
+      const res = await appsApi.uploadSource(appId, files);
+      toast.success(`${res.files.toLocaleString()} files uploaded. Deploying…`);
+      setUploadOpen(false);
+      setUploadFolder(null);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Upload failed");
+      return;
+    } finally {
+      setUploading(false);
+    }
+    await handleDeploy();
   }
 
   async function handleMigrate() {
@@ -882,7 +1018,15 @@ export function AppDetailPage() {
       await fetchApp();
       toast.success("App stopped.");
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Stop failed");
+      // The answer can be lost even though the stop went through: check.
+      const now = await appsApi.get(appId).catch(() => null);
+      if (now?.app.status === "stopped") {
+        setConfirmStop(false);
+        await fetchApp();
+        toast.success("App stopped.");
+      } else {
+        toast.error(err instanceof Error ? err.message : "Stop failed");
+      }
     } finally {
       setStopping(false);
     }
@@ -1000,9 +1144,14 @@ export function AppDetailPage() {
     if (!app || deleteConfirmText !== app.name) return;
     setDeleting(true);
     try {
-      await appsApi.remove(appId);
+      try {
+        await appsApi.remove(appId);
+      } catch (err) {
+        // A retried delete whose first try already went through answers 404.
+        if ((err as { status?: number }).status !== 404) throw err;
+      }
       toast.success(`${app.name} deleted.`);
-      navigate("/apps");
+      navigate("/apps", { replace: true });
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Delete failed");
       setDeleting(false);
@@ -1076,8 +1225,7 @@ export function AppDetailPage() {
       <div className="shrink-0 px-6 py-4 bg-white dark:bg-brand-950 border-b border-brand-200 dark:border-brand-700">
         <div className="flex items-start justify-between gap-4">
           <div className="min-w-0">
-            <Breadcrumbs
-              className="mb-1.5"
+            <TopBarCrumbs
               items={[
                 { label: "Apps", to: "/apps" },
                 { label: app.name, onClick: () => scrollToSection(null) },
@@ -1095,7 +1243,7 @@ export function AppDetailPage() {
               <ContainerStatusBadge appId={appId} reloadKey={app.status} />
               {uptime && (
                 <span
-                  className="text-xs text-brand-500 dark:text-brand-400 tabular-nums"
+                  className="text-xs text-brand-600 dark:text-brand-400 tabular-nums"
                   title={`Live since ${new Date(lastLiveDeploy!.createdAt).toLocaleString()}`}
                 >
                   up {uptime}
@@ -1103,41 +1251,97 @@ export function AppDetailPage() {
               )}
             </div>
             {app.createdAt ? (
-              <p className="mt-1 text-xs text-brand-500 dark:text-brand-400">
+              <p className="mt-1 text-xs text-brand-600 dark:text-brand-400">
                 Created {new Date(app.createdAt).toLocaleString()}
                 {app.createdBy ? ` by ${app.createdBy}` : ""}
               </p>
             ) : (
-              <p className="mt-1 text-xs text-brand-500 dark:text-brand-400 font-mono">{app.subdomain}</p>
+              <p className="mt-1 text-xs text-brand-600 dark:text-brand-400 font-mono">{app.subdomain}</p>
             )}
           </div>
 
+          <div className="flex shrink-0 items-center gap-2">
+          <button
+            type="button"
+            onClick={handleRefresh}
+            disabled={refreshing}
+            title="Refresh"
+            aria-label="Refresh"
+            className="shrink-0 inline-flex items-center justify-center h-8 w-8 rounded border border-brand-300 dark:border-brand-600 text-brand-700 dark:text-brand-200 hover:bg-brand-50 dark:hover:bg-brand-800 disabled:opacity-50 transition-colors"
+          >
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className={`h-4 w-4 ${refreshing ? "animate-spin" : ""}`}>
+              <path d="M21 12a9 9 0 1 1-2.64-6.36" />
+              <path d="M21 3v6h-6" />
+            </svg>
+          </button>
           {app.url && (
-            <div className="flex shrink-0 items-center gap-2">
-              <a
-                href={app.url}
-                target="_blank"
-                rel="noreferrer"
-                className="inline-flex items-center px-3 py-1.5 rounded bg-brand-700 dark:bg-brand-200 text-white dark:text-brand-900 text-sm font-semibold hover:bg-brand-800 dark:hover:bg-brand-100 transition-colors"
-              >
-                Access site
-              </a>
+            <div className="relative" ref={moreRef}>
               <button
                 type="button"
-                onClick={handleAdminLogin}
-                className="inline-flex items-center px-3 py-1.5 rounded border border-brand-300 dark:border-brand-600 text-brand-700 dark:text-brand-200 text-sm font-semibold hover:bg-brand-50 dark:hover:bg-brand-800 transition-colors"
+                onClick={() => setMoreOpen((o) => !o)}
+                title="More"
+                aria-label="More"
+                aria-haspopup="menu"
+                aria-expanded={moreOpen}
+                className="shrink-0 inline-flex items-center justify-center h-8 w-8 rounded border border-brand-300 dark:border-brand-600 text-brand-700 dark:text-brand-200 hover:bg-brand-50 dark:hover:bg-brand-800 transition-colors"
               >
-                Login as administrator
+                <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" className="h-4 w-4">
+                  <circle cx="5" cy="12" r="1.8" />
+                  <circle cx="12" cy="12" r="1.8" />
+                  <circle cx="19" cy="12" r="1.8" />
+                </svg>
               </button>
+              {moreOpen && (
+                <div
+                  role="menu"
+                  className="absolute right-0 top-full mt-1 z-[130] w-56 rounded-lg border border-brand-200 dark:border-brand-700 bg-white dark:bg-brand-900 shadow-lg py-1"
+                >
+                  <a
+                    role="menuitem"
+                    href={app.url}
+                    target="_blank"
+                    rel="noreferrer"
+                    onClick={() => setMoreOpen(false)}
+                    className="block px-4 py-2 text-sm text-brand-800 dark:text-brand-100 hover:bg-brand-50 dark:hover:bg-brand-800"
+                  >
+                    Access site
+                  </a>
+                  <button
+                    role="menuitem"
+                    type="button"
+                    onClick={() => {
+                      setMoreOpen(false);
+                      void handleAdminLogin();
+                    }}
+                    className="block w-full text-left px-4 py-2 text-sm text-brand-800 dark:text-brand-100 hover:bg-brand-50 dark:hover:bg-brand-800"
+                  >
+                    Login as administrator
+                  </button>
+                  {app.noderedLogins !== "addon" && (
+                    <button
+                      role="menuitem"
+                      type="button"
+                      onClick={() => {
+                        setMoreOpen(false);
+                        setAdminPwOpen({ loginAfterSave: false });
+                      }}
+                      className="block w-full text-left px-4 py-2 text-sm text-brand-800 dark:text-brand-100 hover:bg-brand-50 dark:hover:bg-brand-800"
+                    >
+                      Admin password
+                    </button>
+                  )}
+                </div>
+              )}
             </div>
           )}
+          </div>
         </div>
       </div>
 
       {/* Two-column body: scrollable details on the left, fixed live logs on the right */}
       <div className="flex-1 min-h-0 flex flex-col lg:flex-row">
         {/* Left column — scrolls independently */}
-        <div ref={detailsRef} className="flex-1 min-w-0 overflow-y-auto scrollbar-hide p-6">
+        <div key={refreshKey} ref={detailsRef} className="flex-1 min-w-0 overflow-y-auto scrollbar-hide p-6">
 
       {app.type !== "nodered" && <div id="sec-config" data-crumb="Configuration" aria-hidden="true" />}
       {/* App detail fields / edit form. Node-RED runs the official image with no
@@ -1152,7 +1356,7 @@ export function AppDetailPage() {
           <div className="flex flex-col gap-1.5">
             <label
               htmlFor="edit-type"
-              className="text-xs font-semibold text-brand-500 dark:text-brand-400 uppercase tracking-wider"
+              className="text-xs font-semibold text-brand-600 dark:text-brand-400 uppercase tracking-wider"
             >
               App type
             </label>
@@ -1171,7 +1375,7 @@ export function AppDetailPage() {
               <option value="node">Node.js server</option>
               <option value="fullstack">Full-stack (server + database)</option>
             </Select>
-            <p className="text-xs text-brand-500 dark:text-brand-400">{APP_TYPE_HELP[editForm.type]}</p>
+            <p className="text-xs text-brand-600 dark:text-brand-400">{APP_TYPE_HELP[editForm.type]}</p>
             {editForm.type !== app.type && (
               <p className="text-xs rounded border border-amber-300 dark:border-amber-700 bg-amber-50 dark:bg-amber-950/30 text-amber-800 dark:text-amber-300 px-3 py-2">
                 {app.type === "fullstack"
@@ -1198,7 +1402,7 @@ export function AppDetailPage() {
               <div key={field} className="flex flex-col gap-1.5">
                 <label
                   htmlFor={`edit-${field}`}
-                  className="text-xs font-semibold text-brand-500 dark:text-brand-400 uppercase tracking-wider"
+                  className="text-xs font-semibold text-brand-600 dark:text-brand-400 uppercase tracking-wider"
                 >
                   {label}
                 </label>
@@ -1316,7 +1520,7 @@ export function AppDetailPage() {
         <div className="bg-white dark:bg-brand-900 rounded-lg border border-brand-200 dark:border-brand-700 p-5 grid grid-cols-2 gap-x-8 gap-y-3">
           {app.url && (
             <div className="col-span-2">
-              <dt className="text-xs font-semibold text-brand-400 dark:text-brand-500 uppercase tracking-wider mb-0.5">
+              <dt className="text-xs font-semibold text-brand-600 dark:text-brand-400 uppercase tracking-wider mb-0.5">
                 URL
               </dt>
               <dd className="text-sm font-mono break-all">
@@ -1340,7 +1544,7 @@ export function AppDetailPage() {
             ["Output dir", app.outputDir ?? "—"],
           ].map(([label, value]) => (
             <div key={label}>
-              <dt className="text-xs font-semibold text-brand-400 dark:text-brand-500 uppercase tracking-wider mb-0.5">
+              <dt className="text-xs font-semibold text-brand-600 dark:text-brand-400 uppercase tracking-wider mb-0.5">
                 {label}
               </dt>
               <dd className="text-sm text-brand-800 dark:text-brand-200 font-mono break-all">
@@ -1356,19 +1560,13 @@ export function AppDetailPage() {
       {/* Deployments */}
       <section className="mt-8">
         <div className="flex items-center justify-between mb-3">
-          <div className="flex flex-col gap-0.5">
-            <h2 className="text-base font-semibold text-brand-900 dark:text-brand-50">Deployments</h2>
-            <DeployTiming
-              appId={appId}
-              reloadKey={deployments.map((d) => `${d.id}:${d.status}`).join(",")}
-            />
-          </div>
+          <h2 className="text-base font-semibold text-brand-900 dark:text-brand-50">Deployments</h2>
           {/* While a build is in progress, the Deploy / Migrate / Restart /
               Stop actions don't apply yet — but a build can hang, so we always offer Cancel as an escape hatch: it drops
               the retrying deploy job, kills the build, and resets the app. */}
           {app.status === "building" ? (
             <div className="flex items-center gap-3">
-              <span className="text-xs text-brand-400 dark:text-brand-500">Building — actions available when finished.</span>
+              <span className="text-xs text-brand-600 dark:text-brand-400">Building — actions available when finished.</span>
               <button
                 onClick={handleCancel}
                 disabled={cancelling}
@@ -1392,6 +1590,17 @@ export function AppDetailPage() {
             >
               {deploying ? "Deploying..." : "Deploy"}
             </button>
+            {app.source === "upload" && app.type !== "nodered" && (
+              <>
+                <button
+                  onClick={() => setUploadOpen(true)}
+                  disabled={uploading || deploying || migrating || stopping || restarting}
+                  className="px-4 py-2 rounded border border-brand-300 dark:border-brand-600 text-brand-700 dark:text-brand-200 text-sm font-medium hover:bg-brand-50 dark:hover:bg-brand-800 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+                >
+                  {uploading ? "Uploading..." : "Upload new code"}
+                </button>
+              </>
+            )}
             {/* Node-RED has no source build, so Migrate (clean rebuild) doesn't
                 apply — offer Restart instead, which reloads settings.js + flows
                 from the persistent volume in place. */}
@@ -1475,8 +1684,10 @@ export function AppDetailPage() {
       />
 
       {/* Node-RED editor accounts (only for Node-RED apps) */}
-      {app.type === "nodered" && <div id="sec-nodered" data-crumb="Node-RED users" aria-hidden="true" />}
-      {app.type === "nodered" && <NodeRedUsersSection appId={appId} />}
+      {app.type === "nodered" && app.noderedLogins !== "addon" && (
+        <div id="sec-nodered" data-crumb="Node-RED users" aria-hidden="true" />
+      )}
+      {app.type === "nodered" && app.noderedLogins !== "addon" && <NodeRedUsersSection appId={appId} />}
 
       {/* Custom domains */}
       <div id="sec-domains" data-crumb="Domains" aria-hidden="true" />
@@ -1490,7 +1701,7 @@ export function AppDetailPage() {
           {/* Danger zone — delete at the bottom */}
           <section className="mt-8 pt-6 border-t border-brand-200 dark:border-brand-700">
             <h2 className="text-base font-semibold text-red-600 dark:text-red-400 mb-1">Danger zone</h2>
-            <p className="text-sm text-brand-500 dark:text-brand-400 mb-3">
+            <p className="text-sm text-brand-600 dark:text-brand-400 mb-3">
               Permanently delete this app, its deployments, and deploy tokens.
             </p>
             <button
@@ -1512,6 +1723,62 @@ export function AppDetailPage() {
           />
         </div>
       </div>
+
+      {uploadOpen && (
+        <Modal
+          title={`Upload new code — ${app.name}`}
+          onClose={() => {
+            if (uploading) return;
+            setUploadOpen(false);
+            setUploadFolder(null);
+          }}
+        >
+          <div className="flex flex-col gap-4">
+            <FolderDropzone value={uploadFolder} onChange={setUploadFolder} disabled={uploading} />
+            <div className="flex gap-3">
+              <button
+                type="button"
+                onClick={handleUploadAndDeploy}
+                disabled={
+                  uploading || !uploadFolder || uploadFolder.files.length === 0 || uploadFolder.files.length > MAX_UPLOAD_FILES
+                }
+                className="px-4 py-2 rounded bg-brand-700 dark:bg-brand-200 text-white dark:text-brand-900 text-sm font-semibold hover:bg-brand-800 dark:hover:bg-brand-100 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+              >
+                {uploading ? "Uploading..." : "Upload and deploy"}
+              </button>
+              <button
+                type="button"
+                disabled={uploading}
+                onClick={() => {
+                  setUploadOpen(false);
+                  setUploadFolder(null);
+                }}
+                className="px-4 py-2 rounded border border-brand-300 dark:border-brand-600 text-brand-700 dark:text-brand-200 text-sm font-medium hover:bg-brand-50 dark:hover:bg-brand-800 transition-colors"
+              >
+                Cancel
+              </button>
+            </div>
+          </div>
+        </Modal>
+      )}
+
+      {adminPwOpen && (
+        <AdminPasswordDialog
+          appId={appId}
+          appName={app.name}
+          onClose={() => setAdminPwOpen(null)}
+          onSaved={(redeploying) => {
+            const loginAfter = adminPwOpen.loginAfterSave;
+            setAdminPwOpen(null);
+            if (redeploying) {
+              setLogReload((k) => k + 1);
+              void fetchApp();
+            } else if (loginAfter) {
+              void handleAdminLogin();
+            }
+          }}
+        />
+      )}
 
       {/* Stop confirmation — taking the site offline is disruptive. */}
       {confirmStop && (
@@ -1581,7 +1848,7 @@ export function AppDetailPage() {
       {/* Delete confirmation — centered modal popup */}
       {confirmDelete && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm"
+          className="fixed inset-0 z-[110] flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm"
           role="dialog"
           aria-modal="true"
           onClick={() => !deleting && setConfirmDelete(false)}

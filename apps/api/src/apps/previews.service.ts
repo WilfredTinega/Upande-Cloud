@@ -262,7 +262,7 @@ export class PreviewsService {
       if (orgCount >= previewMaxPerOrg()) {
         throw new BadRequestException({
           code: 'PREVIEW_LIMIT',
-          message: `Your organization already has ${orgCount} preview(s) (limit ${previewMaxPerOrg()}). Delete one first.`,
+          message: `Your company already has ${orgCount} preview(s) (limit ${previewMaxPerOrg()}). Delete one first.`,
         });
       }
       preview = await this.prisma.preview.create({

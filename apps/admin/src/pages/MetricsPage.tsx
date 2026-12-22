@@ -24,6 +24,7 @@ import { Drawer, DrawerEmpty } from "../components/Drawer";
 import { Skeleton, SkeletonCards } from "../components/Skeleton";
 import { UptimeOverview } from "../components/UptimeOverview";
 import { ResponseTimeOverview } from "../components/ResponseTimeOverview";
+import { useLiveReload } from "../lib/useLiveReload";
 
 interface MetricCard {
   label: string;
@@ -32,7 +33,7 @@ interface MetricCard {
 
 const CARDS: MetricCard[] = [
   { label: "Users", key: "users" },
-  { label: "Organizations", key: "organizations" },
+  { label: "Companies", key: "organizations" },
   { label: "Apps", key: "apps" },
   { label: "Deployments", key: "deployments" },
   { label: "Queue Depth", key: "queueDepth" },
@@ -118,7 +119,7 @@ function ChartCard({
           {title}
         </h3>
         {subtitle && (
-          <p className="text-xs text-brand-500 dark:text-brand-400 mt-0.5">
+          <p className="text-xs text-brand-600 dark:text-brand-400 mt-0.5">
             {subtitle}
           </p>
         )}
@@ -149,7 +150,7 @@ function DataTable({ head, rows }: { head: string[]; rows: React.ReactNode[][] }
           {head.map((h, i) => (
             <th
               key={h}
-              className={`py-2 text-xs font-medium uppercase tracking-wide text-brand-400 dark:text-brand-500 ${
+              className={`py-2 text-xs font-medium uppercase tracking-wide text-brand-600 dark:text-brand-400 ${
                 i === 0 ? "text-left" : "text-right"
               }`}
             >
@@ -221,7 +222,7 @@ export function MetricsPage() {
   const [error, setError] = useState<string | null>(null);
 
   // Initial load: metrics + filter options (organizations, apps).
-  useEffect(() => {
+  useLiveReload((silent) => {
     Promise.all([adminApi.getMetrics(), adminApi.getOrganizations(), adminApi.getApps()])
       .then(([m, o, a]) => {
         setMetrics(m);
@@ -229,10 +230,10 @@ export function MetricsPage() {
         setApps(a.apps);
       })
       .catch((err: unknown) =>
-        setError(err instanceof Error ? err.message : "Failed to load metrics"),
+        !silent && setError(err instanceof Error ? err.message : "Failed to load metrics"),
       )
       .finally(() => setLoading(false));
-  }, []);
+  }, ["companies", "users"]);
 
   // (Re)load performance whenever a filter changes.
   useEffect(() => {
@@ -363,7 +364,7 @@ export function MetricsPage() {
             <span className="text-3xl font-bold text-brand-800 dark:text-brand-100 tabular-nums">
               {metrics[key].toLocaleString()}
             </span>
-            <span className="text-xs text-brand-500 dark:text-brand-400 uppercase tracking-wide font-medium">
+            <span className="text-xs text-brand-600 dark:text-brand-400 uppercase tracking-wide font-medium">
               {label}
             </span>
           </div>
@@ -382,7 +383,7 @@ export function MetricsPage() {
             className={`-mb-px pb-2.5 text-sm font-medium border-b-2 transition-colors ${
               tab === t.key
                 ? "border-brand-800 dark:border-brand-100 text-brand-900 dark:text-brand-50"
-                : "border-transparent text-brand-500 dark:text-brand-400 hover:text-brand-800 dark:hover:text-brand-200"
+                : "border-transparent text-brand-600 dark:text-brand-400 hover:text-brand-800 dark:hover:text-brand-200"
             }`}
           >
             {t.label}
@@ -402,7 +403,7 @@ export function MetricsPage() {
             <h2 className="text-lg font-semibold text-brand-800 dark:text-brand-100">
               Site performance
             </h2>
-            <p className="text-xs text-brand-500 dark:text-brand-400">
+            <p className="text-xs text-brand-600 dark:text-brand-400">
               Deployment activity {scopeLabel} · last {windowLabel}
               {perf ? ` · ${perf.scope.sites} site(s)` : ""}
             </p>
@@ -470,7 +471,7 @@ export function MetricsPage() {
                 <div className="text-2xl font-bold text-brand-800 dark:text-brand-100 tabular-nums">
                   {s.value}
                 </div>
-                <div className="text-xs text-brand-500 dark:text-brand-400 uppercase tracking-wide font-medium">
+                <div className="text-xs text-brand-600 dark:text-brand-400 uppercase tracking-wide font-medium">
                   {s.label}
                 </div>
               </div>
@@ -481,7 +482,7 @@ export function MetricsPage() {
         {perfLoading && !perf ? (
           <ChartsSkeleton />
         ) : !perf || perf.totals.deployments === 0 ? (
-          <div className="bg-white dark:bg-brand-900 border border-brand-200 dark:border-brand-700 rounded-lg p-10 text-center text-sm text-brand-500 dark:text-brand-400">
+          <div className="bg-white dark:bg-brand-900 border border-brand-200 dark:border-brand-700 rounded-lg p-10 text-center text-sm text-brand-600 dark:text-brand-400">
             No deployments {scopeLabel} in the last {windowLabel}.
           </div>
         ) : (
@@ -681,7 +682,7 @@ export function MetricsPage() {
               head={["Status", "Sites"]}
               rows={appStatusData.map((d) => [<StatusLabel key={d.name} status={d.name} />, d.value])}
             />
-            <h3 className="mt-6 mb-1 text-xs uppercase tracking-wide text-brand-400 dark:text-brand-500">
+            <h3 className="mt-6 mb-1 text-xs uppercase tracking-wide text-brand-600 dark:text-brand-400">
               Sites in scope
             </h3>
             <DataTable

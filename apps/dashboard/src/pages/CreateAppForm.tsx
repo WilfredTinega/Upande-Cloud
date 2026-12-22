@@ -1,3 +1,4 @@
+import { createPortal } from "react-dom";
 import { FormEvent, useEffect, useState } from "react";
 import { appsApi, githubApi, githubAuthApi, type GithubRepo } from "../lib/api";
 import { FrameworkDetectCard } from "../components/FrameworkDetectCard";
@@ -6,6 +7,8 @@ import { useToast } from "../context/ToastContext";
 import type { App, AppSource, AppType } from "../types";
 import { Select } from "../components/Select";
 import { Skeleton } from "../components/Skeleton";
+import { MAX_UPLOAD_FILES, tooManyFilesMessage, type PickedFolder } from "../lib/uploadFilter";
+import { FolderDropzone } from "../components/FolderDropzone";
 
 type GitMode = "github" | "url";
 
@@ -21,9 +24,11 @@ interface CreateAppFormProps {
   // Called with the created app so the host (modal) can navigate / close.
   onCreated: (app: App) => void;
   onCancel: () => void;
+  /** Header slot of the surrounding Modal, for the Node-RED card. */
+  headerSlotId?: string;
 }
 
-export function CreateAppForm({ onCreated, onCancel }: CreateAppFormProps) {
+export function CreateAppForm({ onCreated, onCancel, headerSlotId }: CreateAppFormProps) {
   const toast = useToast();
 
   const [name, setName] = useState("");
@@ -40,11 +45,10 @@ export function CreateAppForm({ onCreated, onCancel }: CreateAppFormProps) {
   const [detecting, setDetecting] = useState(false);
   const [detectError, setDetectError] = useState<string | null>(null);
   // The user picked a site type themselves → detection no longer overrides it.
-  const [typeTouched, setTypeTouched] = useState(false);
 
   // Uploaded source folder (Upload source mode). webkitdirectory yields a
   // FileList of every file in the chosen folder, each with webkitRelativePath.
-  const [uploadFiles, setUploadFiles] = useState<File[]>([]);
+  const [uploadFolder, setUploadFolder] = useState<PickedFolder | null>(null);
 
   // GitHub connection state
   const [ghConnected, setGhConnected] = useState(false);
@@ -176,7 +180,8 @@ export function CreateAppForm({ onCreated, onCancel }: CreateAppFormProps) {
         .then(({ detection: d }) => {
           if (cancelled) return;
           setDetection(d);
-          if (!typeTouched) setType(d.type);
+          // Follow the code, unless Node-RED was chosen.
+          setType((t) => (t === "nodered" ? t : d.type));
         })
         .catch((err: unknown) => {
           if (!cancelled) setDetectError(err instanceof Error ? err.message : "Couldn't detect the framework");
@@ -187,7 +192,7 @@ export function CreateAppForm({ onCreated, onCancel }: CreateAppFormProps) {
       cancelled = true;
       clearTimeout(handle);
     };
-    // typeTouched is read at resolve time only; re-detect on source changes.
+    // Re-detect whenever the repo or branch changes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [detectUrl, branch]);
 
@@ -238,8 +243,11 @@ export function CreateAppForm({ onCreated, onCancel }: CreateAppFormProps) {
         // irrelevant, but the API expects a valid value, so send "git".
         payload = { name, source: "git", type: appType };
       } else if (source === "upload") {
-        if (uploadFiles.length === 0) {
+        if (!uploadFolder || uploadFolder.files.length === 0) {
           throw new Error("Choose a folder to upload");
+        }
+        if (uploadFolder.files.length > MAX_UPLOAD_FILES) {
+          throw new Error(tooManyFilesMessage(uploadFolder.files.length));
         }
         payload = { name, source, type: appType };
       } else if (gitMode === "github") {
@@ -281,8 +289,9 @@ export function CreateAppForm({ onCreated, onCancel }: CreateAppFormProps) {
       // For uploads, push the chosen folder right after creating the app. The
       // code builds on the first manual Deploy from the app's detail page.
       if (source === "upload" && appType !== "nodered") {
-        const { files } = await appsApi.uploadSource(app.id, uploadFiles);
-        toast.success(`App "${app.name}" created — ${files} files uploaded. Deploy when ready.`);
+        const up = await appsApi.uploadSource(app.id, uploadFolder?.files ?? []);
+        const kind = up.framework ?? (up.type === "fullstack" ? "Full stack" : up.type === "node" ? "Node server" : "Static site");
+        toast.success(`App "${app.name}" created — ${up.files} files uploaded, detected as ${kind}. Deploy when ready.`);
       } else if (appType === "nodered" && noderedAdminPassword) {
         // Show the one-time seeded admin password — it is only stored hashed and
         // cannot be recovered. The user can add more accounts from the app page.
@@ -303,11 +312,61 @@ export function CreateAppForm({ onCreated, onCancel }: CreateAppFormProps) {
   const inputClass =
     "px-3 py-2 rounded border border-brand-300 dark:border-brand-600 bg-white dark:bg-brand-800 text-brand-900 dark:text-brand-50 text-sm placeholder-brand-400 dark:placeholder-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500 dark:focus:ring-brand-400 transition-colors";
 
+  // The only type picked by hand (the rest is detected from the code). It sits
+  // in the popup's header row when there is one.
+  const [headerSlot, setHeaderSlot] = useState<HTMLElement | null>(null);
+  useEffect(() => {
+    if (headerSlotId) setHeaderSlot(document.getElementById(headerSlotId));
+  }, [headerSlotId]);
+  const nodeRedLabel = (
+    <label
+      className={[
+        "relative flex items-center gap-2.5 rounded-xl border py-1.5 pl-2 pr-9 cursor-pointer transition-all",
+        "has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-lime-500/60",
+        type === "nodered"
+          ? "border-lime-500 dark:border-lime-400 bg-lime-50 dark:bg-lime-400/10 shadow-sm"
+          : "border-brand-200 dark:border-brand-700 bg-white dark:bg-brand-900 hover:border-brand-300 dark:hover:border-brand-600 hover:shadow-sm",
+      ].join(" ")}
+    >
+      <input
+        type="checkbox"
+        checked={type === "nodered"}
+        onChange={(e) => setType(e.target.checked ? "nodered" : (detection?.type ?? "static"))}
+        className="sr-only"
+      />
+      <span
+        className={[
+          "flex h-7 w-7 shrink-0 items-center justify-center rounded-lg transition-colors",
+          type === "nodered"
+            ? "bg-lime-500 text-white dark:bg-lime-400 dark:text-brand-900"
+            : "bg-brand-100 text-brand-500 dark:bg-brand-800 dark:text-brand-400",
+        ].join(" ")}
+      >
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.5} strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5" aria-hidden="true">
+          <path d={SITE_TYPE_ICONS.nodered} />
+        </svg>
+      </span>
+      <span className={`text-sm font-medium ${type === "nodered" ? "text-brand-900 dark:text-brand-50" : "text-brand-700 dark:text-brand-200"}`}>
+        Node-RED
+      </span>
+      {type === "nodered" && (
+        <svg viewBox="0 0 20 20" fill="currentColor" className="absolute right-2.5 h-5 w-5 text-lime-500 dark:text-lime-400" aria-hidden="true">
+          <path
+            fillRule="evenodd"
+            d="M10 18a8 8 0 1 0 0-16 8 8 0 0 0 0 16Zm3.857-9.809a.75.75 0 0 0-1.214-.882l-3.483 4.79-1.88-1.88a.75.75 0 1 0-1.06 1.061l2.5 2.5a.75.75 0 0 0 1.137-.089l4-5.5Z"
+            clipRule="evenodd"
+          />
+        </svg>
+      )}
+    </label>
+  );
+  const nodeRedCard = headerSlot ? createPortal(nodeRedLabel, headerSlot) : nodeRedLabel;
+
   return (
         <form onSubmit={handleSubmit} className="flex flex-col gap-5">
           <div className="flex flex-col gap-1.5">
             <label htmlFor="name" className="text-sm font-medium text-brand-700 dark:text-brand-300">
-              App name <span className="text-red-500">*</span>
+              App name <span className="text-red-600 dark:text-red-400">*</span>
             </label>
             <input
               id="name"
@@ -320,90 +379,7 @@ export function CreateAppForm({ onCreated, onCancel }: CreateAppFormProps) {
             />
           </div>
 
-          <div className="flex flex-col gap-2">
-            <span className="text-sm font-medium text-brand-700 dark:text-brand-300">Site type</span>
-            <div className="grid grid-cols-2 gap-3">
-              {(
-                [
-                  { value: "static", label: "Static" },
-                  { value: "node", label: "Dynamic" },
-                  { value: "fullstack", label: "Full stack" },
-                  { value: "nodered", label: "Node-RED" },
-                ] as const
-              ).map((opt) => {
-                const selected = type === opt.value;
-                return (
-                  <label
-                    key={opt.value}
-                    className={[
-                      "relative flex items-center gap-3 rounded-xl border p-3 cursor-pointer transition-all",
-                      "has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-lime-500/60",
-                      selected
-                        ? "border-lime-500 dark:border-lime-400 bg-lime-50 dark:bg-lime-400/10 shadow-sm"
-                        : "border-brand-200 dark:border-brand-700 bg-white dark:bg-brand-900 hover:border-brand-300 dark:hover:border-brand-600 hover:shadow-sm",
-                    ].join(" ")}
-                  >
-                    <input
-                      type="radio"
-                      name="type"
-                      value={opt.value}
-                      checked={selected}
-                      onChange={() => {
-                        setType(opt.value);
-                        setTypeTouched(true);
-                      }}
-                      className="sr-only"
-                    />
-                    <span
-                      className={[
-                        "flex h-9 w-9 shrink-0 items-center justify-center rounded-lg transition-colors",
-                        selected
-                          ? "bg-lime-500 text-white dark:bg-lime-400 dark:text-brand-900"
-                          : "bg-brand-100 text-brand-500 dark:bg-brand-800 dark:text-brand-400",
-                      ].join(" ")}
-                    >
-                      <svg
-                        viewBox="0 0 24 24"
-                        fill="none"
-                        stroke="currentColor"
-                        strokeWidth={1.5}
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                        className="h-5 w-5"
-                        aria-hidden="true"
-                      >
-                        <path d={SITE_TYPE_ICONS[opt.value]} />
-                      </svg>
-                    </span>
-                    <span
-                      className={[
-                        "text-sm font-medium",
-                        selected
-                          ? "text-brand-900 dark:text-brand-50"
-                          : "text-brand-700 dark:text-brand-200",
-                      ].join(" ")}
-                    >
-                      {opt.label}
-                    </span>
-                    {selected && (
-                      <svg
-                        viewBox="0 0 20 20"
-                        fill="currentColor"
-                        className="absolute right-3 h-5 w-5 text-lime-500 dark:text-lime-400"
-                        aria-hidden="true"
-                      >
-                        <path
-                          fillRule="evenodd"
-                          d="M10 18a8 8 0 1 0 0-16 8 8 0 0 0 0 16Zm3.857-9.809a.75.75 0 0 0-1.214-.882l-3.483 4.79-1.88-1.88a.75.75 0 1 0-1.06 1.061l2.5 2.5a.75.75 0 0 0 1.137-.089l4-5.5Z"
-                          clipRule="evenodd"
-                        />
-                      </svg>
-                    )}
-                  </label>
-                );
-              })}
-            </div>
-          </div>
+          {nodeRedCard}
 
           {type === "nodered" && (
             <div className="rounded-lg border border-brand-200 dark:border-brand-700 bg-brand-50 dark:bg-brand-800 p-4">
@@ -433,7 +409,7 @@ export function CreateAppForm({ onCreated, onCancel }: CreateAppFormProps) {
                     "flex items-center justify-center rounded-lg px-3 py-2 text-sm font-medium cursor-pointer transition-all",
                     "has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-lime-500/60",
                     source === opt.value
-                      ? "bg-white dark:bg-brand-900 text-lime-600 dark:text-lime-400 ring-1 ring-lime-500 dark:ring-lime-400 shadow-sm"
+                      ? "bg-white dark:bg-brand-900 text-lime-700 dark:text-lime-400 ring-1 ring-lime-500 dark:ring-lime-400 shadow-sm"
                       : "text-brand-600 dark:text-brand-400 hover:text-brand-800 dark:hover:text-brand-200",
                   ].join(" ")}
                 >
@@ -461,7 +437,7 @@ export function CreateAppForm({ onCreated, onCancel }: CreateAppFormProps) {
                   className={[
                     "px-3 py-1.5 rounded text-xs font-medium transition-colors",
                     gitMode === "github"
-                      ? "bg-white dark:bg-brand-900 text-lime-600 dark:text-lime-400 ring-1 ring-lime-500 dark:ring-lime-400 shadow-sm"
+                      ? "bg-white dark:bg-brand-900 text-lime-700 dark:text-lime-400 ring-1 ring-lime-500 dark:ring-lime-400 shadow-sm"
                       : "text-brand-600 dark:text-brand-400",
                   ].join(" ")}
                 >
@@ -473,7 +449,7 @@ export function CreateAppForm({ onCreated, onCancel }: CreateAppFormProps) {
                   className={[
                     "px-3 py-1.5 rounded text-xs font-medium transition-colors",
                     gitMode === "url"
-                      ? "bg-white dark:bg-brand-900 text-lime-600 dark:text-lime-400 ring-1 ring-lime-500 dark:ring-lime-400 shadow-sm"
+                      ? "bg-white dark:bg-brand-900 text-lime-700 dark:text-lime-400 ring-1 ring-lime-500 dark:ring-lime-400 shadow-sm"
                       : "text-brand-600 dark:text-brand-400",
                   ].join(" ")}
                 >
@@ -536,7 +512,7 @@ export function CreateAppForm({ onCreated, onCancel }: CreateAppFormProps) {
                             htmlFor="repo"
                             className="text-sm font-medium text-brand-700 dark:text-brand-300"
                           >
-                            Repository <span className="text-red-500">*</span>
+                            Repository <span className="text-red-600 dark:text-red-400">*</span>
                           </label>
                           {reposLoading ? (
                             <Skeleton className="h-10 w-full" />
@@ -672,34 +648,16 @@ export function CreateAppForm({ onCreated, onCancel }: CreateAppFormProps) {
                 detection={detection}
                 loading={detecting}
                 error={detectError}
-                onApply={detection && type !== detection.type ? () => setType(detection.type) : undefined}
-                applyLabel="Use suggested type"
               />
             </>
           )}
 
           {source === "upload" && (
             <div className="flex flex-col gap-1.5">
-              <label
-                htmlFor="folder"
-                className="text-sm font-medium text-brand-700 dark:text-brand-300"
-              >
-                Code folder <span className="text-red-500">*</span>
-              </label>
-              <input
-                id="folder"
-                type="file"
-                // Folder picker: all files in the chosen directory are uploaded.
-                {...({ webkitdirectory: "", directory: "" } as Record<string, string>)}
-                multiple
-                onChange={(e) => setUploadFiles(Array.from(e.target.files ?? []))}
-                className="text-sm text-brand-700 dark:text-brand-300 file:mr-3 file:rounded file:border-0 file:bg-brand-700 dark:file:bg-brand-200 file:text-white dark:file:text-brand-900 file:px-3 file:py-1.5 file:text-sm file:font-medium file:cursor-pointer hover:file:bg-brand-800 dark:hover:file:bg-brand-100"
-              />
-              {uploadFiles.length > 0 && (
-                <p className="text-xs text-lime-600 dark:text-lime-400">
-                  {uploadFiles.length} file{uploadFiles.length === 1 ? "" : "s"} selected
-                </p>
-              )}
+              <span className="text-sm font-medium text-brand-700 dark:text-brand-300">
+                Code folder <span className="text-red-600 dark:text-red-400">*</span>
+              </span>
+              <FolderDropzone value={uploadFolder} onChange={setUploadFolder} disabled={submitting} />
             </div>
           )}
           </>

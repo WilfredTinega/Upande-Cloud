@@ -5,6 +5,7 @@ import { Modal } from "./Modal";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { Select } from "./Select";
 import { Skeleton } from "./Skeleton";
+import { PasswordInput } from "./PasswordInput";
 
 // Manage the editor accounts for a Node-RED app (type = nodered). Node-RED's
 // adminAuth controls who can sign into the editor and with what permission
@@ -89,6 +90,18 @@ export function NodeRedUsersSection({ appId }: { appId: string }) {
       appliedToast(applied.restarted, `Account "${username.trim()}" added.`);
       load();
     } catch (err) {
+      // Adding restarts Node-RED, which can drop the reply on this machine's
+      // browser; the account may well exist. Check before reporting a failure.
+      const name = username.trim();
+      const { users: now } = await appsApi.listNodeRedUsers(appId).catch(() => ({ users: [] as NodeRedUser[] }));
+      if (now.some((x) => x.username === name)) {
+        setUsername("");
+        setPassword("");
+        setPermission("*");
+        toast.success(`Account "${name}" added.`);
+        load();
+        return;
+      }
       toast.error(err instanceof Error ? err.message : "Failed to add account");
     } finally {
       setAdding(false);
@@ -146,6 +159,15 @@ export function NodeRedUsersSection({ appId }: { appId: string }) {
       setRemoveUser(null);
       load();
     } catch (err) {
+      // Removing restarts Node-RED, which can drop the reply; a retry then finds
+      // the account already gone. Check before reporting a failure.
+      const { users: now } = await appsApi.listNodeRedUsers(appId).catch(() => ({ users: null as NodeRedUser[] | null }));
+      if (now && !now.some((x) => x.id === removeUser.id)) {
+        toast.success(`Account "${removeUser.username}" removed.`);
+        setRemoveUser(null);
+        load();
+        return;
+      }
       toast.error(err instanceof Error ? err.message : "Failed to remove account");
     } finally {
       setRemoving(false);
@@ -193,8 +215,7 @@ export function NodeRedUsersSection({ appId }: { appId: string }) {
           <label className="text-xs font-medium text-brand-600 dark:text-brand-400">
             Password
           </label>
-          <input
-            type="password"
+          <PasswordInput
             required
             minLength={6}
             value={password}
@@ -241,10 +262,10 @@ export function NodeRedUsersSection({ appId }: { appId: string }) {
           ))}
         </div>
       )}
-      {error && <p className="text-sm text-red-500 dark:text-red-400">{error}</p>}
+      {error && <p className="text-sm text-red-600 dark:text-red-400">{error}</p>}
 
       {!loading && !error && users.length === 0 && (
-        <p className="text-sm text-brand-400 dark:text-brand-500">
+        <p className="text-sm text-brand-600 dark:text-brand-400">
           No editor accounts yet. Add one above.
         </p>
       )}
@@ -322,9 +343,8 @@ export function NodeRedUsersSection({ appId }: { appId: string }) {
               >
                 New password
               </label>
-              <input
+              <PasswordInput
                 id="nr-reset-pw"
-                type="password"
                 autoFocus
                 required
                 minLength={6}

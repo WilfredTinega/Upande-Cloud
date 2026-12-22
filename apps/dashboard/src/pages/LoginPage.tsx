@@ -14,9 +14,12 @@ export function LoginPage() {
 
   // Already signed in (e.g. arriving from the "site not available" page with a
   // live session)? Skip the form and go straight to the destination.
+  // ?fresh=1 (from sign-up): always show the form. A session from another tab
+  // must not carry this tab in as someone else; only signing in here moves on.
+  const fresh = searchParams.get("fresh") === "1";
   useEffect(() => {
-    if (user) navigate(redirectTo, { replace: true });
-  }, [user, redirectTo, navigate]);
+    if (user && !fresh) navigate(redirectTo, { replace: true });
+  }, [user, fresh, redirectTo, navigate]);
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -85,7 +88,7 @@ export function LoginPage() {
                   onClick={() => setShowPassword((v) => !v)}
                   aria-label={showPassword ? "Hide password" : "Show password"}
                   aria-pressed={showPassword}
-                  className="absolute inset-y-0 right-0 flex items-center px-3 text-brand-500 dark:text-brand-400 hover:text-brand-700 dark:hover:text-brand-200"
+                  className="absolute inset-y-0 right-0 flex items-center px-3 text-brand-600 dark:text-brand-400 hover:text-brand-700 dark:hover:text-brand-200"
                 >
                   <svg
                     xmlns="http://www.w3.org/2000/svg"
@@ -140,7 +143,7 @@ export function LoginPage() {
           </Link>
         </p>
 
-        <p className="mt-2 text-center text-sm text-brand-500 dark:text-brand-400">
+        <p className="mt-2 text-center text-sm text-brand-600 dark:text-brand-400">
           No account?{" "}
           <Link to="/register" className="text-brand-700 dark:text-brand-300 font-medium hover:underline">
             Register

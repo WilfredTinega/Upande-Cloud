@@ -4,6 +4,7 @@ import { adminApi } from "../lib/api";
 import { PageHeader, stickyHeadCell } from "../components/PageHeader";
 import { Select } from "../components/Select";
 import { Drawer, DrawerEmpty, DrawerRow } from "../components/Drawer";
+import { useLiveReload } from "../lib/useLiveReload";
 
 // Animated skeleton block used while resource data is still loading.
 function Skel({ className = "" }: { className?: string }) {
@@ -62,7 +63,10 @@ function fmtUptime(s: number | null): string {
 }
 
 function fmtCpu(p: number | null): string {
-  return p == null ? "—" : `${p.toFixed(1)}%`;
+  if (p == null) return "—";
+  // A busy-but-light site is a few hundredths of a percent: not "0.0%".
+  if (p > 0 && p < 0.1) return "<0.1%";
+  return `${p.toFixed(1)}%`;
 }
 
 function fmtLatency(ms: number | null): string {
@@ -71,8 +75,8 @@ function fmtLatency(ms: number | null): string {
 
 // Latency tone: green fast, amber moderate, red slow.
 function latencyTone(ms: number | null): string {
-  if (ms == null) return "text-brand-400 dark:text-brand-500";
-  if (ms < 150) return "text-green-600 dark:text-green-400";
+  if (ms == null) return "text-brand-600 dark:text-brand-400";
+  if (ms < 150) return "text-green-700 dark:text-green-400";
   if (ms < 600) return "text-amber-600 dark:text-amber-400";
   return "text-red-600 dark:text-red-400";
 }
@@ -83,7 +87,7 @@ function UpDot({ up }: { up: boolean }) {
       <span
         className={`inline-block w-2 h-2 rounded-full ${up ? "bg-green-500" : "bg-brand-400 dark:bg-brand-600"}`}
       />
-      <span className={up ? "text-green-700 dark:text-green-400" : "text-brand-500 dark:text-brand-400"}>
+      <span className={up ? "text-green-700 dark:text-green-400" : "text-brand-600 dark:text-brand-400"}>
         {up ? "up" : "down"}
       </span>
     </span>
@@ -124,7 +128,7 @@ function Card({
 function Fact({ label, value }: { label: string; value: React.ReactNode }) {
   return (
     <div className="flex items-center justify-between py-1.5 text-sm">
-      <span className="text-brand-500 dark:text-brand-400">{label}</span>
+      <span className="text-brand-600 dark:text-brand-400">{label}</span>
       <span className="font-medium tabular-nums text-brand-900 dark:text-brand-50">{value}</span>
     </div>
   );
@@ -132,7 +136,7 @@ function Fact({ label, value }: { label: string; value: React.ReactNode }) {
 
 function DrawerHeading({ children }: { children: React.ReactNode }) {
   return (
-    <h3 className="mt-5 mb-1 text-xs uppercase tracking-wide text-brand-400 dark:text-brand-500 first:mt-0">
+    <h3 className="mt-5 mb-1 text-xs uppercase tracking-wide text-brand-600 dark:text-brand-400 first:mt-0">
       {children}
     </h3>
   );
@@ -258,7 +262,7 @@ function ResourceDrawerBody({
           sites={[...sites].sort((a, b) => Number(b.up) - Number(a.up) || a.name.localeCompare(b.name))}
           value={(s) => (
             <span className="flex items-center gap-3">
-              <span className="text-xs text-brand-400 dark:text-brand-500">{fmtUptime(s.uptimeSeconds)}</span>
+              <span className="text-xs text-brand-600 dark:text-brand-400">{fmtUptime(s.uptimeSeconds)}</span>
               <UpDot up={s.up} />
             </span>
           )}
@@ -309,7 +313,7 @@ function ResourceDrawerBody({
 // Compact list of sites with a latency bar (used for fastest / slowest).
 function SiteLatencyList({ sites, empty }: { sites: ResourceSite[]; empty: string }) {
   if (sites.length === 0) {
-    return <p className="text-sm text-brand-400 dark:text-brand-500">{empty}</p>;
+    return <p className="text-sm text-brand-600 dark:text-brand-400">{empty}</p>;
   }
   const max = Math.max(...sites.map((s) => s.latencyMs ?? 0), 1);
   return (
@@ -351,7 +355,7 @@ export function ResourcesPage() {
   const [error, setError] = useState<string | null>(null);
 
   // Fast, independent loads: system capacity + filter options render right away.
-  useEffect(() => {
+  useLiveReload(() => {
     adminApi.getSystem().then(setSystem).catch(() => {});
     Promise.all([adminApi.getOrganizations(), adminApi.getApps()])
       .then(([o, a]) => {
@@ -361,7 +365,7 @@ export function ResourcesPage() {
       .catch(() => {});
     // Only needed for the "Active users" drawer.
     adminApi.getUsers().then((u) => setUsers(u.users)).catch(() => {});
-  }, []);
+  }, ["companies"]);
 
   // (Re)load resource usage on filter change. Keeps prior data visible while the
   // next snapshot loads so switching scope doesn't blank the page.
@@ -445,7 +449,7 @@ export function ResourcesPage() {
           <span className="flex items-center gap-3">
             Resources
             {resLoading && (
-              <span className="text-xs font-normal text-brand-400 dark:text-brand-500">
+              <span className="text-xs font-normal text-brand-600 dark:text-brand-400">
                 refreshing…
               </span>
             )}
@@ -490,7 +494,7 @@ export function ResourcesPage() {
       <h2 className="mt-6 text-lg font-semibold text-brand-800 dark:text-brand-100 mb-3">
         System &amp; deployed apps
         {system ? (
-          <span className="text-sm font-normal text-brand-400 dark:text-brand-500"> · {system.hostname}</span>
+          <span className="text-sm font-normal text-brand-600 dark:text-brand-400"> · {system.hostname}</span>
         ) : null}
       </h2>
       <div className="grid grid-cols-2 sm:grid-cols-4 xl:grid-cols-8 gap-3 mb-8">
@@ -501,13 +505,13 @@ export function ResourcesPage() {
                 onClick={() => setView(c.view)}
                 className="text-left bg-white dark:bg-brand-900 border border-brand-200 dark:border-brand-700 rounded-lg p-4 flex flex-col gap-1 hover:border-brand-300 dark:hover:border-brand-600 transition-colors"
               >
-                <span className="text-[0.65rem] text-brand-500 dark:text-brand-400 uppercase tracking-wider font-semibold">
+                <span className="text-[0.65rem] text-brand-600 dark:text-brand-400 uppercase tracking-wider font-semibold">
                   {c.label}
                 </span>
                 <span className="text-xl font-bold text-brand-800 dark:text-brand-100 tabular-nums leading-tight">
                   {c.value}
                 </span>
-                <span className="text-xs text-brand-400 dark:text-brand-500 truncate min-h-[1rem]">
+                <span className="text-xs text-brand-600 dark:text-brand-400 truncate min-h-[1rem]">
                   {(c as { sub?: string }).sub ?? ""}
                 </span>
               </button>
@@ -562,7 +566,7 @@ export function ResourcesPage() {
             {!data && <SkelRows cols={5} />}
             {data && data.byCustomer.length === 0 && (
               <tr>
-                <td colSpan={5} className="px-4 py-8 text-center text-brand-400 dark:text-brand-500">
+                <td colSpan={5} className="px-4 py-8 text-center text-brand-600 dark:text-brand-400">
                   No customers in scope.
                 </td>
               </tr>
@@ -609,7 +613,7 @@ export function ResourcesPage() {
             {!data && <SkelRows cols={7} />}
             {data && data.sites.length === 0 && (
               <tr>
-                <td colSpan={7} className="px-4 py-8 text-center text-brand-400 dark:text-brand-500">
+                <td colSpan={7} className="px-4 py-8 text-center text-brand-600 dark:text-brand-400">
                   No sites in scope.
                 </td>
               </tr>
@@ -619,7 +623,7 @@ export function ResourcesPage() {
                 <td className="px-4 py-2.5 text-brand-800 dark:text-brand-200" title={s.subdomain}>
                   {s.name}
                 </td>
-                <td className="px-4 py-2.5 text-brand-500 dark:text-brand-400">{s.customer ?? "—"}</td>
+                <td className="px-4 py-2.5 text-brand-600 dark:text-brand-400">{s.customer ?? "—"}</td>
                 <td className="px-4 py-2.5">
                   <UpDot up={s.up} />
                 </td>
@@ -632,7 +636,7 @@ export function ResourcesPage() {
                 <td className="px-4 py-2.5 text-brand-600 dark:text-brand-400 tabular-nums">
                   {fmtBytes(s.memBytes)}
                   {s.memLimitBytes ? (
-                    <span className="text-brand-400 dark:text-brand-500"> / {fmtBytes(s.memLimitBytes)}</span>
+                    <span className="text-brand-600 dark:text-brand-400"> / {fmtBytes(s.memLimitBytes)}</span>
                   ) : null}
                 </td>
                 <td className={`px-4 py-2.5 tabular-nums ${latencyTone(s.latencyMs)}`}>
@@ -644,7 +648,7 @@ export function ResourcesPage() {
         </table>
       </div>
 
-      <p className="text-xs text-brand-400 dark:text-brand-500 mt-4">
+      <p className="text-xs text-brand-600 dark:text-brand-400 mt-4">
         {data ? `Live snapshot at ${new Date(data.generatedAt).toLocaleTimeString()}. ` : ""}
         CPU and memory are read from the running containers; latency is measured through the proxy.
         Down sites report no usage.

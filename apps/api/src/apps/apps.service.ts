@@ -45,6 +45,17 @@ import { SetDomainTargetDto } from './dto/set-domain-target.dto';
 import { AddNodeRedUserDto, UpdateNodeRedUserDto } from './dto/nodered-user.dto';
 import { buildAppUrl, buildSubdomainRouterLabels } from '../common/app-url.util';
 import { appUploadDir } from '../common/upload-path.util';
+import { detectAdminPasswordEnvKey } from '../common/admin-env-detect.util';
+import { hostRequest, HostResponse } from '../common/host-request.util';
+import { appLoginSession } from '../common/app-login.util';
+import { FrameworkService } from './framework.service';
+import { demuxDockerLogs, logLines } from '../common/docker-logs.util';
+import {
+  noderedAdminFor,
+  NODERED_ADMIN_USERNAME,
+  RESERVED_SUBDOMAIN_PREFIX,
+  writeNoderedInstances,
+} from '../addons/nodered-admin.util';
 import { encrypt, decrypt } from '../common/encrypt.util';
 import {
   noderedVolumeName,
@@ -86,6 +97,7 @@ export class AppsService {
     private readonly previews: PreviewsService,
     private readonly buildCache: BuildCacheService,
     private readonly dbProvision: DbProvisionService,
+    private readonly framework: FrameworkService,
   ) {}
 
   async listApps(userId: string, organizationId: string) {
@@ -143,7 +155,9 @@ export class AppsService {
     }
 
     // Generate unique subdomain
-    const baseSlug = slugify(dto.name);
+    // nodered-admin-<org> addresses belong to the Node-RED admin add-on.
+    const named = slugify(dto.name);
+    const baseSlug = named.startsWith(RESERVED_SUBDOMAIN_PREFIX) ? `app-${named}` : named;
     let subdomain = baseSlug;
     const existing = await this.prisma.app.findUnique({ where: { subdomain } });
     // A branch preview's host (<app>-<branch>) also reserves its subdomain.
@@ -214,6 +228,7 @@ export class AppsService {
     // first real deploy swaps this container out. Best-effort: a failure here
     // must not block app creation.
     await this.startMaintenanceContainer(app.subdomain);
+    if (isNodeRed) await this.syncNodeRedAdminInstances(organizationId);
 
     // Surface the seeded Node-RED admin password to the caller exactly once —
     // it is only stored hashed and cannot be recovered later.
@@ -243,6 +258,10 @@ export class AppsService {
         // Routed by Traefik on the subdomain for all types (Node-RED included).
         url: buildAppUrl(app.subdomain),
         createdBy: project?.user?.email ?? project?.user?.username ?? null,
+        // Who manages a Node-RED app's editor logins: its own accounts, or the
+        // organization's Node-RED admin add-on.
+        noderedLogins:
+          app.type === 'nodered' && (await noderedAdminFor(this.prisma, organizationId)) ? 'addon' : 'app',
       },
       deployments,
     };
@@ -264,12 +283,12 @@ export class AppsService {
     // (server-side), then hand the browser a URL with ?access_token=… — the
     // editor reads it, stores it in localStorage and lands signed in as
     // administrator. The password never travels to the browser.
-    if (app.type === 'nodered' && app.noderedAdminPasswordEnc) {
-      const token = await this.noderedAccessToken(
-        app.subdomain,
-        'admin',
-        decrypt(app.noderedAdminPasswordEnc),
-      );
+    const shared = app.type === 'nodered' ? await noderedAdminFor(this.prisma, organizationId) : null;
+    if (app.type === 'nodered' && (shared?.adminPassword || app.noderedAdminPasswordEnc)) {
+      // With the Node-RED admin add-on on, NUM's administrator signs in.
+      const token = shared?.adminPassword
+        ? await this.noderedAccessToken(app.subdomain, NODERED_ADMIN_USERNAME, shared.adminPassword)
+        : await this.noderedAccessToken(app.subdomain, 'admin', decrypt(app.noderedAdminPasswordEnc!));
       await this.auditService.log({
         action: 'app.admin_login',
         target: app.id,
@@ -281,11 +300,109 @@ export class AppsService {
       };
     }
 
-    // No managed credentials — send the user to the app's login surface. For
-    // Node-RED the editor is served at the root and presents its own adminAuth
-    // login form, so the bare base URL is the right target.
-    const path = app.type === 'fullstack' ? '/login' : '/';
-    return { mode: 'redirect' as const, redirectUrl: `${base}${path}` };
+    // Other app types with a stored admin login: sign in server-side and hand
+    // the browser the session, as Frappe Cloud does for its sites — POST the
+    // app's login endpoint, take the session cookie, open the app with ?sid=.
+    if (app.type !== 'nodered' && app.adminUsername && app.adminPasswordEnc) {
+      const session = await appLoginSession(
+        app.subdomain,
+        app.adminUsername,
+        decrypt(app.adminPasswordEnc),
+      );
+      await this.auditService.log({
+        actorUserId: userId,
+        action: 'app.admin_login',
+        target: app.id,
+        metadata: { subdomain: app.subdomain, username: app.adminUsername },
+      });
+      return {
+        mode: 'redirect' as const,
+        redirectUrl: `${base}${session.landing}?sid=${encodeURIComponent(session.sid)}`,
+      };
+    }
+
+    // Node-RED without a stored password: its editor shows its own login form.
+    if (app.type === 'nodered') return { mode: 'redirect' as const, redirectUrl: `${base}/` };
+    // No stored login yet: the dashboard asks for one before signing in.
+    return { mode: 'credentials_needed' as const };
+  }
+
+  // What the app page shows about the administrator login.
+  async getAdminCredentials(organizationId: string, appId: string) {
+    const app = await this.findAppForOrg(appId, organizationId);
+    if (app.type === 'nodered') {
+      return { kind: 'nodered' as const, username: 'admin', isSet: !!app.noderedAdminPasswordEnc, envKey: null };
+    }
+    let envKey = app.adminPasswordEnvKey;
+    // Uploads made before the scan existed: look once now.
+    if (app.source === 'upload' && !envKey) {
+      envKey = detectAdminPasswordEnvKey(appUploadDir(appId));
+      if (envKey) await this.prisma.app.update({ where: { id: appId }, data: { adminPasswordEnvKey: envKey } });
+    }
+    return {
+      kind: 'managed' as const,
+      username: app.adminUsername,
+      isSet: !!app.adminPasswordEnc,
+      envKey,
+    };
+  }
+
+  // Save the administrator login. Node-RED: the editor's "admin" account.
+  // Others: stored encrypted for "Login as administrator"; when the app reads
+  // its admin password from an env var, that variable is set too and a live
+  // app is redeployed so the new password takes effect.
+  async setAdminCredentials(
+    userId: string,
+    organizationId: string,
+    appId: string,
+    dto: { username?: string; password: string },
+  ) {
+    const app = await this.findAppForOrg(appId, organizationId);
+    if (app.type === 'nodered') {
+      const admin = await this.prisma.nodeRedUser.findFirst({ where: { appId, username: 'admin' } });
+      if (!admin) {
+        throw new NotFoundException({ code: 'NOT_FOUND', message: 'This Node-RED app has no "admin" account' });
+      }
+      await this.updateNodeRedUser(userId, organizationId, appId, admin.id, { password: dto.password });
+      return { ok: true, redeploying: false };
+    }
+
+    if (app.source === 'upload' && !app.adminPasswordEnvKey) {
+      app.adminPasswordEnvKey = detectAdminPasswordEnvKey(appUploadDir(appId));
+    }
+    const username = (dto.username ?? app.adminUsername ?? '').trim();
+    if (!username) {
+      throw new BadRequestException({ code: 'USERNAME_REQUIRED', message: 'Enter the administrator username' });
+    }
+    await this.prisma.app.update({
+      where: { id: appId },
+      data: {
+        adminUsername: username,
+        adminPasswordEnc: encrypt(dto.password),
+        adminPasswordEnvKey: app.adminPasswordEnvKey,
+      },
+    });
+
+    let redeploying = false;
+    if (app.adminPasswordEnvKey) {
+      await this.prisma.envVar.upsert({
+        where: { appId_key_scope: { appId, key: app.adminPasswordEnvKey, scope: 'all' } },
+        create: { appId, key: app.adminPasswordEnvKey, value: dto.password, isSecret: true, scope: 'all' },
+        update: { value: dto.password, isSecret: true },
+      });
+      if (app.status === 'live') {
+        await this.deploy(userId, organizationId, appId, {} as DeployDto);
+        redeploying = true;
+      }
+    }
+
+    await this.auditService.log({
+      actorUserId: userId,
+      action: 'app.admin_credentials',
+      target: appId,
+      metadata: { username, envKey: app.adminPasswordEnvKey, redeploying },
+    });
+    return { ok: true, redeploying };
   }
 
   // Exchange Node-RED editor credentials for an access token via the instance's
@@ -317,12 +434,12 @@ export class AppsService {
     // correct whenever Traefik's entrypoint host:port match the public URL).
     const publicUrl = new URL(buildAppUrl(subdomain));
     const origin = (
-      process.env.NODERED_TRAEFIK_ORIGIN ?? publicUrl.origin
+      process.env.NODERED_TRAEFIK_ORIGIN ?? process.env.APP_INTERNAL_ORIGIN ?? publicUrl.origin
     ).replace(/\/$/, '');
 
-    let res: Response;
+    let res: HostResponse;
     try {
-      res = await fetch(`${origin}/auth/token`, {
+      res = await hostRequest(origin, '/auth/token', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/x-www-form-urlencoded',
@@ -338,14 +455,25 @@ export class AppsService {
           'Could not reach the Node-RED instance. Make sure it is deployed and running, then try again.',
       });
     }
-    if (!res.ok) {
+    if (res.status === 401 || res.status === 403) {
       throw new BadRequestException({
         code: 'NODERED_AUTH_FAILED',
         message:
           'Could not sign in to Node-RED with the stored admin credentials. Reset the admin password and try again.',
       });
     }
-    const data = (await res.json()) as { access_token?: string };
+    if (res.status < 200 || res.status >= 300) {
+      throw new BadRequestException({
+        code: 'NODERED_UNREACHABLE',
+        message: `Node-RED is not reachable right now (HTTP ${res.status}). If it was just deployed or restarted, try again in a few seconds.`,
+      });
+    }
+    let data: { access_token?: string } = {};
+    try {
+      data = JSON.parse(res.text) as { access_token?: string };
+    } catch {
+      // not JSON: handled below
+    }
     if (!data.access_token) {
       throw new BadRequestException({
         code: 'NODERED_AUTH_FAILED',
@@ -356,6 +484,25 @@ export class AppsService {
   }
 
   // ---- Node-RED editor accounts (type = nodered) ----
+
+  // Per-app editor accounts are unused while the organization's Node-RED admin
+  // add-on manages the logins.
+  private async assertOwnNodeRedLogins(organizationId: string) {
+    if (await noderedAdminFor(this.prisma, organizationId)) {
+      throw new BadRequestException({
+        code: 'NODERED_LOGINS_MANAGED',
+        message: "Editor logins are managed in this company's Node-RED admin",
+      });
+    }
+  }
+
+  // NUM's instance list follows the organization's Node-RED apps. Best-effort.
+  private async syncNodeRedAdminInstances(organizationId: string) {
+    if (!(await noderedAdminFor(this.prisma, organizationId))) return;
+    await writeNoderedInstances(new Docker({ socketPath: '/var/run/docker.sock' }), this.prisma, organizationId).catch(
+      (err) => new Logger(AppsService.name).warn(`Node-RED admin instance list: ${String(err)}`),
+    );
+  }
 
   // Guard: the app exists, belongs to the org, and is a Node-RED app.
   private async findNodeRedApp(organizationId: string, appId: string) {
@@ -395,6 +542,7 @@ export class AppsService {
     dto: AddNodeRedUserDto,
   ) {
     const app = await this.findNodeRedApp(organizationId, appId);
+    await this.assertOwnNodeRedLogins(organizationId);
 
     const existing = await this.prisma.nodeRedUser.findUnique({
       where: { appId_username: { appId, username: dto.username } },
@@ -436,6 +584,7 @@ export class AppsService {
     dto: UpdateNodeRedUserDto,
   ) {
     const app = await this.findNodeRedApp(organizationId, appId);
+    await this.assertOwnNodeRedLogins(organizationId);
 
     const record = await this.prisma.nodeRedUser.findFirst({
       where: { id: nodeRedUserId, appId },
@@ -486,6 +635,7 @@ export class AppsService {
     nodeRedUserId: string,
   ) {
     const app = await this.findNodeRedApp(organizationId, appId);
+    await this.assertOwnNodeRedLogins(organizationId);
 
     const record = await this.prisma.nodeRedUser.findFirst({
       where: { id: nodeRedUserId, appId },
@@ -629,6 +779,8 @@ export class AppsService {
         commonPrefix ? file.relPath.slice(commonPrefix.length) : file.relPath,
       );
       if (!safeRel) continue;
+      // Dependency and VCS folders are rebuilt by the deploy; never store them.
+      if (safeRel.split('/').slice(0, -1).some((seg) => UPLOAD_SKIP_DIRS.has(seg))) continue;
       const dest = path.join(dir, safeRel);
       // Guard against path traversal escaping the upload dir.
       if (!dest.startsWith(dir + path.sep)) continue;
@@ -637,6 +789,22 @@ export class AppsService {
       written += 1;
     }
 
+    // The site type comes from the code itself (no picking it by hand):
+    // static site, Node server, or full stack with a database.
+    const detection = app.type === 'nodered' ? null : this.framework.detectUpload(dir);
+    await this.prisma.app.update({
+      where: { id: appId },
+      data: {
+        adminPasswordEnvKey: detectAdminPasswordEnvKey(dir),
+        ...(detection
+          ? {
+              type: detection.type,
+              ...(detection.type === 'static' && detection.outputDir ? { outputDir: detection.outputDir } : {}),
+            }
+          : {}),
+      },
+    });
+
     await this.auditService.log({
       actorUserId: userId,
       action: 'app.upload',
@@ -644,7 +812,12 @@ export class AppsService {
       metadata: { files: written },
     });
 
-    return { ok: true, files: written };
+    return {
+      ok: true,
+      files: written,
+      type: detection?.type ?? app.type,
+      framework: detection?.framework ?? null,
+    };
   }
 
   async updateApp(
@@ -761,12 +934,19 @@ export class AppsService {
     }
 
     // Remove child records first — schema has no cascade configured for these.
-    await this.prisma.$transaction([
-      this.prisma.deployToken.deleteMany({ where: { appId } }),
-      this.prisma.envVar.deleteMany({ where: { appId } }),
-      this.prisma.deployment.deleteMany({ where: { appId } }),
-      this.prisma.app.delete({ where: { id: appId } }),
-    ]);
+    try {
+      await this.prisma.$transaction([
+        this.prisma.deployToken.deleteMany({ where: { appId } }),
+        this.prisma.envVar.deleteMany({ where: { appId } }),
+        this.prisma.deployment.deleteMany({ where: { appId } }),
+        this.prisma.app.delete({ where: { id: appId } }),
+      ]);
+    } catch (err) {
+      // A repeated delete (the dashboard resends one the browser dropped) can
+      // run alongside the first; when that one already removed the row, the
+      // app is gone either way.
+      if (!(err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2025')) throw err;
+    }
 
     await this.auditService.log({
       actorUserId: userId,
@@ -774,6 +954,7 @@ export class AppsService {
       target: appId,
       metadata: { name: app.name },
     });
+    if (app.type === 'nodered') await this.syncNodeRedAdminInstances(organizationId);
 
     return { ok: true, githubRepoFullName: app.githubRepoFullName, githubWebhookId: app.githubWebhookId };
   }
@@ -1389,14 +1570,7 @@ export class AppsService {
       timestamps: false,
     })) as unknown as Buffer;
 
-    // Docker multiplexes stdout/stderr with an 8-byte header per frame; strip
-    // the control bytes and split into clean lines.
-    const text = buf
-      .toString('utf8')
-      .replace(/[\x00-\x08]/g, '')
-      .replace(/[\x0e-\x1f]/g, '');
-    const lines = text.split('\n').map((l) => l.trimEnd()).filter(Boolean);
-    return { running: true, lines };
+    return { running: true, lines: logLines(demuxDockerLogs(buf)) };
   }
 
   async createToken(userId: string, organizationId: string, appId: string, dto: CreateTokenDto) {
@@ -1607,7 +1781,7 @@ export class AppsService {
     if (!zone) {
       throw new BadRequestException({
         code: 'NOT_HOSTED',
-        message: `${record.domain} isn't in a DNS zone hosted on this platform by your organization, so its records can't be changed here. Update them at your DNS provider.`,
+        message: `${record.domain} isn't in a DNS zone hosted on this platform by your company, so its records can't be changed here. Update them at your DNS provider.`,
       });
     }
 
@@ -2312,6 +2486,14 @@ export class AppsService {
     });
   }
 }
+
+// Folders an uploaded project never needs stored: the build reinstalls
+// dependencies, and VCS/editor/cache folders are not part of the app. Keep in
+// step with the dashboard's lib/uploadFilter.ts.
+const UPLOAD_SKIP_DIRS = new Set([
+  'node_modules', '.git', '.svn', '.hg', '.venv', 'venv', '__pycache__',
+  '.next', '.nuxt', '.svelte-kit', '.turbo', '.cache', '.parcel-cache', '.idea', '.vscode',
+]);
 
 // Normalize an uploaded relative path: forward slashes, no leading slash, and
 // no ".." segments (so a malicious path can't escape the upload dir). Returns

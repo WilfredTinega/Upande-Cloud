@@ -224,7 +224,7 @@ export function Select({
         onKeyDown={onKeyDown}
         className={`${className} inline-flex items-center justify-between gap-2 text-left disabled:cursor-not-allowed disabled:opacity-60`}
       >
-        <span className="truncate">{selected?.label ?? ""}</span>
+        <span className="whitespace-nowrap">{selected?.label ?? ""}</span>
         <svg
           viewBox="0 0 20 20"
           fill="currentColor"
@@ -267,15 +267,22 @@ export function Select({
             role="listbox"
             style={{
               position: "fixed",
-              left: pos.left,
-              width: pos.width,
+              // As wide as the longest option (never narrower than the
+              // button), so nothing is cut off; opens leftwards when the
+              // button sits on the right half of the screen.
+              ...(pos.left + pos.width / 2 > window.innerWidth / 2
+                ? { right: Math.max(8, window.innerWidth - (pos.left + pos.width)) }
+                : { left: pos.left }),
+              minWidth: pos.width,
+              width: "max-content",
+              maxWidth: "calc(100vw - 16px)",
               maxHeight: PANEL_MAX_HEIGHT,
               ...(pos.up ? { bottom: window.innerHeight - pos.top } : { top: pos.top }),
             }}
-            className="z-[100] overflow-y-auto rounded-xl border border-brand-200 dark:border-brand-700 bg-white dark:bg-brand-800 p-1 shadow-lg ring-1 ring-black/5"
+            className="z-[130] overflow-y-auto rounded-xl border border-brand-200 dark:border-brand-700 bg-white dark:bg-brand-800 p-1 shadow-lg ring-1 ring-black/5"
           >
             {options.length === 0 && (
-              <li className="px-3 py-2 text-sm text-brand-400 dark:text-brand-500">No options</li>
+              <li className="px-3 py-2 text-sm text-brand-600 dark:text-brand-400">No options</li>
             )}
             {options.map((o, i) => {
               const isSelected = o.value === current;
@@ -293,17 +300,17 @@ export function Select({
                   className={[
                     "flex items-center justify-between gap-3 rounded-lg px-3 py-2 text-sm",
                     o.disabled
-                      ? "cursor-not-allowed text-brand-400 dark:text-brand-500"
+                      ? "cursor-not-allowed text-brand-600 dark:text-brand-400"
                       : "cursor-pointer",
                     !o.disabled && i === active ? "bg-brand-100 dark:bg-brand-700" : "",
                     isSelected
-                      ? "font-medium text-lime-600 dark:text-lime-400"
+                      ? "font-medium text-lime-700 dark:text-lime-400"
                       : o.disabled
                         ? ""
                         : "text-brand-700 dark:text-brand-200",
                   ].join(" ")}
                 >
-                  <span className="truncate">{o.label}</span>
+                  <span className="whitespace-nowrap">{o.label}</span>
                   {isSelected && (
                     <svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true" className="h-4 w-4 shrink-0">
                       <path

@@ -3,6 +3,7 @@ import { appsApi } from "../lib/api";
 import { useToast } from "../context/ToastContext";
 import { ConfirmDialog } from "./ConfirmDialog";
 import type { PreviewProtection } from "../types";
+import { PasswordInput } from "./PasswordInput";
 
 const INPUT =
   "px-3 py-1.5 rounded border border-brand-300 dark:border-brand-600 bg-white dark:bg-brand-900 text-brand-900 dark:text-brand-50 text-sm placeholder-brand-400 dark:placeholder-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500";
@@ -99,7 +100,7 @@ export function PreviewProtectionControl({
       </label>
       {enabled && !editing && (
         <>
-          <span className="inline-flex items-center gap-1 text-xs text-brand-500 dark:text-brand-400">
+          <span className="inline-flex items-center gap-1 text-xs text-brand-600 dark:text-brand-400">
             <LockIcon className="w-3 h-3" />
             {protection?.username}
           </span>
@@ -120,8 +121,7 @@ export function PreviewProtectionControl({
             autoComplete="off"
             className={`${INPUT} w-32`}
           />
-          <input
-            type="password"
+          <PasswordInput
             value={password}
             onChange={(e) => setPassword(e.target.value)}
             required

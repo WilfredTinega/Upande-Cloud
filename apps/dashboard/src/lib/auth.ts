@@ -10,12 +10,13 @@ interface AuthContextValue {
   // Set to the admin's email when the current session is an impersonation.
   impersonatedBy: string | null;
   login: (email: string, password: string) => Promise<void>;
+  /** Sign up (joins `organization.slug` or creates `organization.name`); returns the approval notice. */
   register: (
-    username: string,
+    name: { firstName: string; lastName?: string },
     email: string,
     password: string,
-    organizationSlug: string,
-  ) => Promise<void>;
+    organization: { slug?: string; name?: string },
+  ) => Promise<string>;
   logout: () => void;
   // Adopt an impersonation token (from /impersonate#token=...) and load the user.
   adoptToken: (token: string) => Promise<void>;
@@ -99,16 +100,21 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const register = useCallback(
     async (
-      username: string,
+      name: { firstName: string; lastName?: string },
       email: string,
       password: string,
-      organizationSlug: string,
+      organization: { slug?: string; name?: string },
     ) => {
-      const res = await authApi.register({ username, email, password, organizationSlug });
-      setToken(res.token);
-      setTokenState(res.token);
-      setUser(res.user);
-      setImpersonatedBy(null);
+      // No session yet: the account waits for an administrator's approval.
+      const res = await authApi.register({
+        firstName: name.firstName,
+        lastName: name.lastName || undefined,
+        email,
+        password,
+        organizationSlug: organization.slug,
+        organizationName: organization.name,
+      });
+      return res.message;
     },
     [],
   );

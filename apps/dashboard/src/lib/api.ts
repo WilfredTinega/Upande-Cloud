@@ -1,4 +1,7 @@
+import type { PickedFile } from "./uploadFilter";
 import type {
+  OrgRole,
+  TeamMember,
   App,
   ContainerStatus,
   Deployment,
@@ -61,16 +64,55 @@ export async function streamUrl(path: string): Promise<string> {
   return url.toString();
 }
 
-export async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
+// fetch() rejects (no HTTP status at all) when the browser drops the
+// connection. On a machine that also runs Docker this is routine: every
+// container start/stop adds or removes a network interface, Chrome reports
+// ERR_NETWORK_CHANGED and aborts whatever was in flight, which surfaced as
+// "Failed to fetch" while the server had in fact done the work. Requests that
+// are safe to repeat are sent again; anything else rejects as before.
+// Safe to send twice. PATCH here only ever sets fields to given values.
+const RETRYABLE_METHODS = new Set(["GET", "HEAD", "PUT", "PATCH", "DELETE"]);
+
+export async function fetchWithRetry(
+  url: string,
+  init: RequestInit = {},
+  { idempotent = RETRYABLE_METHODS.has((init.method ?? "GET").toUpperCase()), attempts = 6 } = {},
+): Promise<Response> {
+  // Retries ride out an API restart (a deploy takes ~10 s): network errors and
+  // the proxy's 502/503/504 while the container comes back.
+  for (let attempt = 1; ; attempt++) {
+    try {
+      const res = await fetch(url, init);
+      if (idempotent && attempt < attempts && [502, 503, 504].includes(res.status)) {
+        await new Promise((r) => setTimeout(r, 600 * attempt));
+        continue;
+      }
+      return res;
+    } catch (err) {
+      if (!idempotent || attempt >= attempts) {
+        throw new Error("Couldn't reach the server, try again");
+      }
+      await new Promise((r) => setTimeout(r, 600 * attempt));
+    }
+  }
+}
+
+export async function request<T>(
+  path: string,
+  options: RequestInit = {},
+  // Set for POSTs that are safe to send twice (stop, restart): those touch
+  // containers, which is exactly when the browser drops the connection.
+  { idempotent }: { idempotent?: boolean } = {},
+): Promise<T> {
   const token = getToken();
-  const res = await fetch(`${BASE}${path}`, {
+  const res = await fetchWithRetry(`${BASE}${path}`, {
     ...options,
     headers: {
       "Content-Type": "application/json",
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
       ...(options.headers as Record<string, string> | undefined),
     },
-  });
+  }, idempotent ? { idempotent: true } : undefined);
   if (!res.ok) {
     // Session revoked/expired (e.g. password changed elsewhere): drop the token
     // and let the AuthProvider send the user to /login (not for the login call
@@ -83,7 +125,7 @@ export async function request<T>(path: string, options: RequestInit = {}): Promi
     // Carry the HTTP status so callers can tell e.g. "not found" from other failures.
     throw Object.assign(
       new Error((err as { error?: { message?: string } })?.error?.message ?? res.statusText),
-      { status: res.status },
+      { status: res.status, code: (err as { error?: { code?: string } })?.error?.code },
     );
   }
   return res.json() as Promise<T>;
@@ -110,10 +152,20 @@ export const githubAuthApi = {
 };
 
 interface RegisterPayload {
-  username: string;
+  firstName: string;
+  lastName?: string;
   email: string;
   password: string;
-  organizationSlug: string;
+  /** Join an existing organization… */
+  organizationSlug?: string;
+  /** …or sign up a new one. */
+  organizationName?: string;
+}
+
+/** Sign-ups wait for an administrator's approval before they can sign in. */
+export interface RegisterResponse {
+  pending: true;
+  message: string;
 }
 
 interface LoginPayload {
@@ -126,9 +178,51 @@ interface AuthResponse {
   user: User;
 }
 
+// Sections that hold secrets (env vars) need the password re-entered: the
+// API's 15-minute unlock token, kept per tab and sent as X-Unlock-Token.
+const UNLOCK_KEY = "upande.unlock";
+
+export function getUnlockToken(): string | null {
+  try {
+    const raw = sessionStorage.getItem(UNLOCK_KEY);
+    if (!raw) return null;
+    const { token, until } = JSON.parse(raw) as { token: string; until: number };
+    if (Date.now() < until - 5000) return token;
+  } catch {
+    // unreadable: treat as locked
+  }
+  sessionStorage.removeItem(UNLOCK_KEY);
+  return null;
+}
+
+export function clearUnlockToken(): void {
+  sessionStorage.removeItem(UNLOCK_KEY);
+}
+
+export async function unlock(password: string): Promise<void> {
+  const res = await request<{ unlockToken: string; expiresIn: number }>("/v1/auth/unlock", {
+    method: "POST",
+    body: JSON.stringify({ password }),
+  });
+  sessionStorage.setItem(
+    UNLOCK_KEY,
+    JSON.stringify({ token: res.unlockToken, until: Date.now() + res.expiresIn * 1000 }),
+  );
+}
+
+function unlockHeaders(): Record<string, string> {
+  const t = getUnlockToken();
+  return t ? { "X-Unlock-Token": t } : {};
+}
+
 export const authApi = {
-  register(payload: RegisterPayload): Promise<AuthResponse> {
-    return request<AuthResponse>("/v1/auth/register", {
+  /** Active companies whose name/slug matches what was typed at sign-up. */
+  findCompanies(q: string): Promise<{ companies: { name: string; slug: string }[] }> {
+    return request(`/v1/auth/companies?q=${encodeURIComponent(q)}`);
+  },
+
+  register(payload: RegisterPayload): Promise<RegisterResponse> {
+    return request<RegisterResponse>("/v1/auth/register", {
       method: "POST",
       body: JSON.stringify(payload),
     });
@@ -170,6 +264,13 @@ export const authApi = {
   },
 
   // Permanently delete the signed-in user's own account (re-confirm password).
+  changePassword(currentPassword: string, newPassword: string): Promise<AuthResponse> {
+    return request("/v1/auth/change-password", {
+      method: "POST",
+      body: JSON.stringify({ currentPassword, newPassword }),
+    });
+  },
+
   deleteAccount(password: string): Promise<{ message: string }> {
     return request("/v1/auth/account", {
       method: "DELETE",
@@ -256,7 +357,18 @@ interface DeploymentResponse {
   deployment: Deployment;
 }
 
-export type AdminLoginResponse = { mode: "redirect"; redirectUrl: string };
+export type AdminLoginResponse =
+  | { mode: "redirect"; redirectUrl: string }
+  // Not Node-RED and no administrator login stored yet.
+  | { mode: "credentials_needed" };
+
+export interface AdminCredentials {
+  kind: "nodered" | "managed";
+  username: string | null;
+  isSet: boolean;
+  /** Env var the app's code reads its admin password from, when found. */
+  envKey: string | null;
+}
 
 interface TokenCreateResponse {
   token: string;
@@ -281,18 +393,33 @@ export const appsApi = {
   // Upload a source folder for an upload-type app. Sends each file plus a
   // parallel "paths" array of relative paths so the server rebuilds the tree.
   // Bypasses the JSON `request` helper because this is multipart/form-data.
-  async uploadSource(id: string, files: File[]): Promise<{ ok: boolean; files: number }> {
+  async uploadSource(
+    id: string,
+    files: PickedFile[],
+  ): Promise<{ ok: boolean; files: number; type?: App["type"]; framework?: string | null }> {
     const form = new FormData();
-    const paths = files.map((f) => (f.webkitRelativePath || f.name));
-    for (const file of files) form.append("files", file);
-    form.append("paths", JSON.stringify(paths));
+    for (const f of files) form.append("files", f.file);
+    form.append("paths", JSON.stringify(files.map((f) => f.path)));
 
     const token = getToken();
-    const res = await fetch(`${BASE}/v1/apps/${id}/upload`, {
-      method: "POST",
-      headers: token ? { Authorization: `Bearer ${token}` } : {},
-      body: form,
-    });
+    let res: Response;
+    try {
+      // An upload replaces the app's stored folder, so sending it again is safe.
+      res = await fetchWithRetry(
+        `${BASE}/v1/apps/${id}/upload`,
+        {
+          method: "POST",
+          headers: token ? { Authorization: `Bearer ${token}` } : {},
+          body: form,
+        },
+        { idempotent: true },
+      );
+    } catch {
+      // fetch() only rejects when the connection itself fails mid-upload.
+      throw new Error(
+        `The upload of ${files.length.toLocaleString()} files was cut off before the server answered. Check your connection and try again.`,
+      );
+    }
     if (!res.ok) {
       const err = await res
         .json()
@@ -311,6 +438,20 @@ export const appsApi = {
   // Where to send the user to sign into the deployed app as its administrator.
   adminLogin(id: string): Promise<AdminLoginResponse> {
     return request<AdminLoginResponse>(`/v1/apps/${id}/admin-login`);
+  },
+
+  adminCredentials(id: string): Promise<AdminCredentials> {
+    return request<AdminCredentials>(`/v1/apps/${id}/admin-credentials`);
+  },
+
+  setAdminCredentials(
+    id: string,
+    payload: { username?: string; password: string },
+  ): Promise<{ ok: boolean; redeploying: boolean }> {
+    return request(`/v1/apps/${id}/admin-credentials`, {
+      method: "PUT",
+      body: JSON.stringify(payload),
+    });
   },
 
   update(id: string, payload: UpdateAppPayload): Promise<AppResponse> {
@@ -347,10 +488,11 @@ export const appsApi = {
   },
 
   stop(id: string): Promise<AppResponse> {
-    return request<AppResponse>(`/v1/apps/${id}/stop`, {
-      method: "POST",
-      body: JSON.stringify({}),
-    });
+    return request<AppResponse>(
+      `/v1/apps/${id}/stop`,
+      { method: "POST", body: JSON.stringify({}) },
+      { idempotent: true },
+    );
   },
 
   // Cancel an in-progress build (stuck or unwanted). Stops the retrying deploy
@@ -365,10 +507,11 @@ export const appsApi = {
   // Restart the running container in place (no rebuild). For Node-RED this
   // reloads settings.js + flows from the persistent volume.
   restart(id: string): Promise<{ ok: boolean }> {
-    return request<{ ok: boolean }>(`/v1/apps/${id}/restart`, {
-      method: "POST",
-      body: JSON.stringify({}),
-    });
+    return request<{ ok: boolean }>(
+      `/v1/apps/${id}/restart`,
+      { method: "POST", body: JSON.stringify({}) },
+      { idempotent: true },
+    );
   },
 
   // Snapshot of the running container's recent stdout/stderr (the live app's
@@ -412,14 +555,14 @@ export const appsApi = {
   // Env vars with an environment scope (all / production / preview). Secret
   // values are write-only (value = null in the list).
   listEnvVars(id: string, scope?: EnvScope): Promise<{ envVars: EnvVarItem[] }> {
-    return request(`/v1/apps/${id}/env${scope ? `?scope=${scope}` : ""}`);
+    return request(`/v1/apps/${id}/env${scope ? `?scope=${scope}` : ""}`, { headers: unlockHeaders() });
   },
 
   createEnvVar(
     id: string,
     body: { key: string; value: string; isSecret?: boolean; scope?: EnvScope },
   ): Promise<{ envVar: EnvVarItem }> {
-    return request(`/v1/apps/${id}/env`, { method: "POST", body: JSON.stringify(body) });
+    return request(`/v1/apps/${id}/env`, { method: "POST", body: JSON.stringify(body), headers: unlockHeaders() });
   },
 
   updateEnvVar(
@@ -427,11 +570,15 @@ export const appsApi = {
     envId: string,
     body: { value?: string; isSecret?: boolean; scope?: EnvScope },
   ): Promise<{ envVar: EnvVarItem }> {
-    return request(`/v1/apps/${id}/env/${envId}`, { method: "PATCH", body: JSON.stringify(body) });
+    return request(`/v1/apps/${id}/env/${envId}`, {
+      method: "PATCH",
+      body: JSON.stringify(body),
+      headers: unlockHeaders(),
+    });
   },
 
   deleteEnvVar(id: string, envId: string): Promise<{ ok: boolean }> {
-    return request(`/v1/apps/${id}/env/${envId}`, { method: "DELETE" });
+    return request(`/v1/apps/${id}/env/${envId}`, { method: "DELETE", headers: unlockHeaders() });
   },
 
   // Preview deploys per branch: list / deploy (create or redeploy) / delete.
@@ -916,5 +1063,212 @@ export const supportApi = {
   // Live updates (EventSource can't send headers → short-lived stream ticket).
   async stream(): Promise<EventSource> {
     return new EventSource(await streamUrl("/v1/support/stream"));
+  },
+};
+
+// Add-ons an administrator turned on for the signed-in member's organization.
+export interface MemberAddon {
+  key: string;
+  name: string;
+  url: string | null;
+}
+
+// ERPNext add-on: the Frappe benches on the platform's server (bench agent).
+export interface BenchApp {
+  name: string;
+  branch: string | null;
+  commit: string | null;
+  remote: string | null;
+  dirty: boolean;
+  version: string | null;
+  /** Container benches: the branch the next deploy builds, and whether it differs. */
+  wantBranch?: string | null;
+  pending?: boolean;
+  /** Host benches: commits behind the tracked branch (after Fetch updates). */
+  behind?: number | null;
+  /** Container benches: newest commit of the branch on the remote (after Fetch updates). */
+  latest?: string | null;
+  updateAvailable?: boolean;
+}
+export interface BenchSite {
+  name: string;
+  maintenance: boolean;
+  paused: boolean;
+  hostName: string | null;
+}
+export interface BenchUnit {
+  unit: string;
+  role: string;
+  active: string;
+}
+export interface Bench {
+  name: string;
+  kind: "host" | "container";
+  path: string;
+  image?: string | null;
+  release?: { image: string; builtAt: number } | null;
+  pendingDeploy?: boolean;
+  frappeVersion: string | null;
+  frappeBranch: string | null;
+  webPort: number | null;
+  socketioPort: number | null;
+  webUp: boolean;
+  mode: "production" | "dev" | "stopped";
+  devPid: number | null;
+  production: { target: string; enabled: boolean; units: BenchUnit[] } | null;
+  apps: BenchApp[];
+  sites: BenchSite[];
+  busy: boolean;
+}
+export interface BenchJob {
+  id: string;
+  bench: string;
+  site?: string | null;
+  title: string;
+  status: "running" | "done" | "failed" | "cancelled";
+  exitCode: number | null;
+  /** A deploy can be cancelled until it starts changing the live site. */
+  cancellable?: boolean;
+  startedAt: number;
+  finishedAt: number | null;
+  next?: number;
+  lines?: string[];
+  /** New site: the Administrator password, shown once. */
+  secret?: string | null;
+  /** Who started it (email), or "System" for scheduled work. */
+  by?: string | null;
+  /** Steps of the job; `line` is where the step's output starts in the log. */
+  tasks?: { label: string; status: "pending" | "running" | "done" | "failed" | "cancelled"; start: number | null; end: number | null; line: number | null }[];
+  /** Log line number of lines[0]. */
+  from?: number;
+}
+export type BenchAction =
+  | "get-app"
+  | "install-app"
+  | "migrate"
+  | "backup"
+  | "build"
+  | "update"
+  | "setup-production"
+  | "start"
+  | "stop"
+  | "restart"
+  | "stop-dev"
+  | "start-dev"
+  | "set-branch"
+  | "add-app"
+  | "deploy"
+  | "new-site"
+  | "fetch"
+  | "check-updates"
+  | "uninstall-app"
+  | "remove-app"
+  | "apply-patch"
+  | "clear-cache"
+  | "scheduler"
+  | "maintenance"
+  | "admin-password"
+  | "delete-backup"
+  | "reset-db"
+  | "restore-backup"
+  | "drop-site"
+  | "schedule-backups"
+  | "process"
+  | "add-domain"
+  | "remove-domain";
+
+export interface BenchResources {
+  server: { memoryTotal: number; memoryUsed: number; cpus: number; load: number[] };
+  processes: { bench: string; process: string; count: number; memory: number; cpu: number }[];
+  disk: Record<string, { sites: Record<string, { database: number | null; files: number | null }>; apps: Record<string, number | null>; total: number | null }>;
+  diskAt: number | null;
+}
+
+export const erpnextApi = {
+  resources(): Promise<BenchResources> {
+    return request("/v1/erpnext/resources");
+  },
+  benches(fresh = false): Promise<{ benches: Bench[] }> {
+    return request(`/v1/erpnext/benches${fresh ? "?fresh=1" : ""}`);
+  },
+  siteApps(bench: string, site: string): Promise<{ site: string; apps: string[] }> {
+    return request(`/v1/erpnext/benches/${encodeURIComponent(bench)}/sites/${encodeURIComponent(site)}`);
+  },
+  // Most actions start a job; saving a bench's app list (branch, new app) does not.
+  action(bench: string, action: BenchAction, body: Record<string, unknown> = {}): Promise<{ job?: BenchJob; ok?: boolean }> {
+    const safe = new Set<BenchAction>(["set-branch", "start", "stop", "restart", "scheduler", "maintenance", "clear-cache", "check-updates", "fetch"]);
+    return request(
+      `/v1/erpnext/benches/${encodeURIComponent(bench)}/actions/${action}`,
+      { method: "POST", body: JSON.stringify(body) },
+      { idempotent: safe.has(action) },
+    );
+  },
+  jobs(): Promise<{ jobs: BenchJob[] }> {
+    return request("/v1/erpnext/jobs");
+  },
+  siteLogin(bench: string, site: string): Promise<{ sid: string; expires: string }> {
+    return request(`/v1/erpnext/benches/${encodeURIComponent(bench)}/sites/${encodeURIComponent(site)}/login`, { method: "POST" });
+  },
+  fetchApp(bench: string, app: string): Promise<{ app: BenchApp }> {
+    return request(`/v1/erpnext/benches/${encodeURIComponent(bench)}/apps/${encodeURIComponent(app)}/fetch`, { method: "POST" });
+  },
+  domains(bench: string, site: string): Promise<{
+    domains: { domain: string; primary: boolean; ok: boolean; found: string[]; expected: string | null }[];
+    serverIp: string | null;
+    canAdd: boolean;
+    inboundIp?: string | null;
+    outboundIp?: string | null;
+  }> {
+    return request(`/v1/erpnext/benches/${encodeURIComponent(bench)}/sites/${encodeURIComponent(site)}/domains`);
+  },
+  backups(bench: string, site: string): Promise<{ backups: { name: string; size: number; modified: number }[]; scheduleHours?: number }> {
+    return request(`/v1/erpnext/benches/${encodeURIComponent(bench)}/sites/${encodeURIComponent(site)}/backups`);
+  },
+  branches(url: string): Promise<{ branches: string[]; default: string | null }> {
+    return request(`/v1/erpnext/branches?url=${encodeURIComponent(url)}`);
+  },
+  cancelJob(id: string): Promise<{ job: BenchJob }> {
+    return request(`/v1/erpnext/jobs/${encodeURIComponent(id)}/cancel`, { method: "POST" });
+  },
+  job(id: string, after = 0): Promise<{ job: BenchJob }> {
+    return request(`/v1/erpnext/jobs/${encodeURIComponent(id)}?after=${after}`);
+  },
+};
+
+export interface MemberMail {
+  domain: string;
+  webmailUrl: string;
+  accountUrl: string;
+  settings: { label: string; host: string; port: number; security: string }[];
+}
+
+export const mailApi = {
+  get(): Promise<MemberMail> {
+    return request("/v1/mail");
+  },
+};
+
+export const addonsApi = {
+  list(): Promise<{ addons: MemberAddon[] }> {
+    return request("/v1/addons");
+  },
+  noderedAdminLogin(): Promise<{ redirectUrl: string }> {
+    return request("/v1/addons/nodered-admin/login");
+  },
+};
+
+// The organization's users, managed by its owners and admins.
+export const teamApi = {
+  list(): Promise<{ members: TeamMember[]; myOrgRole: OrgRole }> {
+    return request("/v1/team/members");
+  },
+  add(body: { username: string; email: string; password: string; orgRole: "admin" | "member" }): Promise<{ member: TeamMember }> {
+    return request("/v1/team/members", { method: "POST", body: JSON.stringify(body) });
+  },
+  update(id: string, body: { orgRole?: "admin" | "member"; status?: "active" | "suspended" }): Promise<{ member: TeamMember }> {
+    return request(`/v1/team/members/${id}`, { method: "PATCH", body: JSON.stringify(body) }, { idempotent: true });
+  },
+  approve(id: string): Promise<{ member: TeamMember }> {
+    return request(`/v1/team/members/${id}/approve`, { method: "POST" }, { idempotent: true });
   },
 };

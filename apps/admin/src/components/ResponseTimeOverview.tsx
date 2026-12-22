@@ -33,7 +33,7 @@ interface ResponseTimeData {
 }
 
 const CARD = "bg-white dark:bg-brand-900 border border-brand-200 dark:border-brand-700 rounded-lg p-5";
-const TH = "py-2 px-3 text-xs font-medium uppercase tracking-wide text-brand-400 dark:text-brand-500";
+const TH = "py-2 px-3 text-xs font-medium uppercase tracking-wide text-brand-600 dark:text-brand-400";
 
 const ms = (v: number | null | undefined) => (v != null ? `${v.toLocaleString()} ms` : "—");
 
@@ -155,7 +155,7 @@ export function ResponseTimeOverview() {
               <tbody className="divide-y divide-brand-100 dark:divide-brand-800">
                 {rows.length === 0 ? (
                   <tr>
-                    <td colSpan={9} className="py-6 text-center text-brand-500 dark:text-brand-400">
+                    <td colSpan={9} className="py-6 text-center text-brand-600 dark:text-brand-400">
                       No live sites
                     </td>
                   </tr>
@@ -176,7 +176,7 @@ export function ResponseTimeOverview() {
                     >
                       <td className="py-2 px-3">
                         <div className="text-brand-800 dark:text-brand-100 font-medium">{a.name}</div>
-                        <div className="text-xs text-brand-500 dark:text-brand-400">{a.subdomain}</div>
+                        <div className="text-xs text-brand-600 dark:text-brand-400">{a.subdomain}</div>
                       </td>
                       <td className="py-2 px-3 text-brand-600 dark:text-brand-300">{a.organizationName}</td>
                       <td className="py-2 px-3" title={a.lastError ?? undefined}>
@@ -197,7 +197,7 @@ export function ResponseTimeOverview() {
                       <td className="py-2 px-3 text-right tabular-nums text-brand-600 dark:text-brand-300">
                         {ms(a.latency?.max)}
                       </td>
-                      <td className="py-2 px-3 text-right tabular-nums text-brand-500 dark:text-brand-400">
+                      <td className="py-2 px-3 text-right tabular-nums text-brand-600 dark:text-brand-400">
                         {a.checks.toLocaleString()}
                       </td>
                     </tr>

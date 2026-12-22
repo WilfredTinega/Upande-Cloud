@@ -100,7 +100,7 @@ export function ErrorsPage() {
         actions={
           unreadCount > 0 ? (
             <>
-              <span className="text-sm text-brand-500 dark:text-brand-400">
+              <span className="text-sm text-brand-600 dark:text-brand-400">
                 {unreadCount} unread
               </span>
               <button
@@ -115,7 +115,7 @@ export function ErrorsPage() {
       />
 
       {errors.length === 0 ? (
-        <div className="mt-6 px-4 py-10 text-center text-brand-400 dark:text-brand-500">
+        <div className="mt-6 px-4 py-10 text-center text-brand-600 dark:text-brand-400">
           No deployment errors. 🎉
         </div>
       ) : (
@@ -146,7 +146,7 @@ export function ErrorsPage() {
                 deploymentId={str(selected.metadata, "deploymentId")}
               />
             ) : (
-              <p className="text-sm text-brand-400 dark:text-brand-500">
+              <p className="text-sm text-brand-600 dark:text-brand-400">
                 Select an error to see details.
               </p>
             )}
@@ -207,15 +207,15 @@ function ErrorListItem({
             >
               {appName}
               {!read && (
-                <span className="ml-2 align-middle text-[0.6rem] font-bold uppercase tracking-wide text-red-600 dark:text-red-400">
+                <span className="ml-2 align-middle text-[0.6rem] font-bold uppercase tracking-wide text-red-700 dark:text-red-400">
                   New
                 </span>
               )}
             </p>
             {step && (
-              <p className="text-xs text-red-600 dark:text-red-400 mt-0.5">failed at {step}</p>
+              <p className="text-xs text-red-700 dark:text-red-400 mt-0.5">failed at {step}</p>
             )}
-            <p className="text-xs text-brand-400 dark:text-brand-500 mt-0.5 truncate">
+            <p className="text-xs text-brand-600 dark:text-brand-400 mt-0.5 truncate">
               {error.user?.email ?? "—"} · {when}
             </p>
           </div>
@@ -296,7 +296,7 @@ function ErrorDetail({
           <h2 className="text-lg font-semibold text-brand-900 dark:text-brand-50 break-words">
             {step ? `${displayApp}: failed at ${step}` : `${displayApp} — deployment failed`}
           </h2>
-          <p className="text-sm text-brand-500 dark:text-brand-400 mt-0.5">
+          <p className="text-sm text-brand-600 dark:text-brand-400 mt-0.5">
             {(email ?? "—") + " · " + when}
             {log?.ref ? ` · ${log.ref}` : ""}
             {log?.status ? ` · ${log.status}` : ""}
@@ -317,7 +317,7 @@ function ErrorDetail({
       {/* AI analysis result — shown right under the header, above the error. */}
       {analysis && (
         <div className="shrink-0 mt-4 rounded border border-brand-200 dark:border-brand-700 bg-brand-50 dark:bg-brand-950/40 p-3">
-          <h3 className="text-xs font-semibold text-brand-500 dark:text-brand-400 uppercase tracking-wider mb-1">
+          <h3 className="text-xs font-semibold text-brand-600 dark:text-brand-400 uppercase tracking-wider mb-1">
             AI analysis
           </h3>
           <div className="max-h-48 overflow-y-auto hide-scrollbar text-sm text-brand-800 dark:text-brand-200 whitespace-pre-wrap">
@@ -329,7 +329,7 @@ function ErrorDetail({
       {/* Error reason — fixed */}
       {reason && (
         <div className="shrink-0 mt-4">
-          <h3 className="text-xs font-semibold text-brand-500 dark:text-brand-400 uppercase tracking-wider mb-1">
+          <h3 className="text-xs font-semibold text-brand-600 dark:text-brand-400 uppercase tracking-wider mb-1">
             Error
           </h3>
           <pre className="rounded bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900 p-3 text-sm text-red-700 dark:text-red-300 whitespace-pre-wrap break-words font-mono">
@@ -341,7 +341,7 @@ function ErrorDetail({
       {/* Deploy log + AI analyze — fills remaining height; only this scrolls. */}
       <div className="mt-5 flex-1 min-h-0 flex flex-col">
         <div className="shrink-0 flex items-center justify-between mb-1">
-          <h3 className="text-xs font-semibold text-brand-500 dark:text-brand-400 uppercase tracking-wider">
+          <h3 className="text-xs font-semibold text-brand-600 dark:text-brand-400 uppercase tracking-wider">
             Deploy log
           </h3>
           <button

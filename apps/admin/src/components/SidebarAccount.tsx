@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import { useAuth } from "../lib/auth";
 import { getDashboardUrl } from "../lib/api";
 
@@ -8,6 +9,7 @@ import { getDashboardUrl } from "../lib/api";
 // in the top bar and Settings is a sidebar tab.
 export function SidebarAccount({ collapsed = false }: { collapsed?: boolean }) {
   const { user, logout } = useAuth();
+  const navigate = useNavigate();
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
 
@@ -50,7 +52,7 @@ export function SidebarAccount({ collapsed = false }: { collapsed?: boolean }) {
           <p className="text-sm font-medium text-brand-800 dark:text-brand-200 truncate" title={user?.username}>
             {user?.username ?? "—"}
           </p>
-          <p className="text-xs text-brand-500 dark:text-brand-400 truncate" title={user?.email}>
+          <p className="text-xs text-brand-600 dark:text-brand-400 truncate" title={user?.email}>
             {user?.email ?? "—"}
           </p>
         </div>
@@ -60,7 +62,7 @@ export function SidebarAccount({ collapsed = false }: { collapsed?: boolean }) {
         onClick={logout}
         title="Log out"
         aria-label="Log out"
-        className="shrink-0 w-9 p-2 rounded text-brand-500 dark:text-brand-400 hover:bg-red-50 dark:hover:bg-red-950/30 hover:text-red-600 dark:hover:text-red-400 transition-colors"
+        className="shrink-0 w-9 p-2 rounded text-brand-600 dark:text-brand-400 hover:bg-red-50 dark:hover:bg-red-950/30 hover:text-red-600 dark:hover:text-red-400 transition-colors"
       >
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="h-5 w-5">
           <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
@@ -85,6 +87,16 @@ export function SidebarAccount({ collapsed = false }: { collapsed?: boolean }) {
             className="w-full text-left px-3 py-2 text-sm font-medium text-brand-600 dark:text-brand-400 hover:bg-brand-100 dark:hover:bg-brand-800 hover:text-brand-800 dark:hover:text-brand-200 transition-colors"
           >
             Dashboard
+          </button>
+          <button
+            role="menuitem"
+            onClick={() => {
+              setOpen(false);
+              navigate("/change-password");
+            }}
+            className="w-full text-left px-3 py-2 text-sm font-medium text-brand-600 dark:text-brand-400 hover:bg-brand-100 dark:hover:bg-brand-800 hover:text-brand-800 dark:hover:text-brand-200 transition-colors"
+          >
+            Change password
           </button>
         </div>
       )}

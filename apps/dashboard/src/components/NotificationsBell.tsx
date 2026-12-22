@@ -39,6 +39,8 @@ export function NotificationsBell() {
   const [items, setItems] = useState<Notification[]>([]);
   const [unreadCount, setUnreadCount] = useState(0);
   const [open, setOpen] = useState(false);
+  // Desktop-notification setting, behind the "i" button in the header.
+  const [desktopOpen, setDesktopOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
   // IDs we've already seen, so a poll that surfaces a brand-new failure can
   // raise a toast for it (and only it) — not for notifications already shown.
@@ -229,7 +231,7 @@ export function NotificationsBell() {
       </button>
 
       {open && (
-        <div className="absolute right-0 top-full mt-2 w-80 max-w-[calc(100vw-2rem)] max-h-[calc(100vh-5rem)] flex flex-col rounded-lg border border-brand-200 dark:border-brand-700 bg-white dark:bg-brand-900 shadow-xl overflow-hidden z-50">
+        <div className="absolute right-0 top-full mt-2 w-80 max-w-[calc(100vw-2rem)] max-h-[calc(100vh-5rem)] flex flex-col rounded-lg border border-brand-200 dark:border-brand-700 bg-white dark:bg-brand-900 shadow-xl overflow-hidden z-[130]">
           <div className="shrink-0 flex items-center justify-between px-4 py-2.5 border-b border-brand-200 dark:border-brand-700">
             <div className="flex items-center gap-2">
               <span className="text-sm font-semibold text-brand-900 dark:text-brand-50">
@@ -243,7 +245,7 @@ export function NotificationsBell() {
                 className={`inline-flex items-center justify-center min-w-[1.75rem] h-[1.15rem] px-2 rounded-full text-[0.65rem] font-bold leading-none tabular-nums ${
                   unreadCount > 0
                     ? "bg-red-600 text-white"
-                    : "bg-brand-100 dark:bg-brand-800 text-brand-500 dark:text-brand-400"
+                    : "bg-brand-100 dark:bg-brand-800 text-brand-600 dark:text-brand-400"
                 }`}
               >
                 {unreadCount}
@@ -256,6 +258,25 @@ export function NotificationsBell() {
                   {readCount}
                 </span>
               )}
+              {desktop !== "unsupported" && (
+                <button
+                  type="button"
+                  onClick={() => setDesktopOpen((v) => !v)}
+                  aria-label="Desktop notifications"
+                  aria-expanded={desktopOpen}
+                  title="Desktop notifications"
+                  className={`inline-flex h-5 w-5 items-center justify-center rounded-full transition-colors ${
+                    desktopOpen
+                      ? "text-brand-800 dark:text-brand-100 bg-brand-100 dark:bg-brand-800"
+                      : "text-brand-600 dark:text-brand-400 hover:text-brand-700 dark:hover:text-brand-200"
+                  }`}
+                >
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="h-4 w-4">
+                    <circle cx="12" cy="12" r="9" />
+                    <path d="M12 11v5M12 8h.01" />
+                  </svg>
+                </button>
+              )}
             </div>
             {unreadCount > 0 && (
               <button
@@ -267,10 +288,10 @@ export function NotificationsBell() {
             )}
           </div>
 
-          <DesktopToggle state={desktop} onToggle={() => void toggleDesktop()} />
+          {desktopOpen && <DesktopToggle state={desktop} onToggle={() => void toggleDesktop()} />}
 
           {total === 0 ? (
-            <p className="px-4 py-6 text-sm text-center text-brand-400 dark:text-brand-500">
+            <p className="px-4 py-6 text-sm text-center text-brand-600 dark:text-brand-400">
               You're all caught up.
             </p>
           ) : (
@@ -338,7 +359,7 @@ function NotificationItem({
             className={`text-sm break-words ${
               unread
                 ? "font-semibold text-brand-900 dark:text-brand-50"
-                : "font-medium text-brand-500 dark:text-brand-400"
+                : "font-medium text-brand-600 dark:text-brand-400"
             }`}
           >
             {title}
@@ -350,11 +371,11 @@ function NotificationItem({
           )}
         </div>
         {/* Plain-language cause — what actually made it fail. */}
-        <p className="text-xs text-brand-500 dark:text-brand-400 mt-0.5 break-words">
+        <p className="text-xs text-brand-600 dark:text-brand-400 mt-0.5 break-words">
           {cause}
         </p>
         <div className="flex items-center gap-2 mt-1">
-          <p className="text-xs text-brand-400 dark:text-brand-500">{when}</p>
+          <p className="text-xs text-brand-600 dark:text-brand-400">{when}</p>
           {clickable && (
             <span className="text-xs font-medium text-brand-600 dark:text-brand-400">
               {isSupport ? "Open chat →" : "View details →"}
@@ -370,7 +391,7 @@ function NotificationItem({
           }}
           aria-label="Mark as read"
           title="Mark as read"
-          className="shrink-0 text-brand-400 dark:text-brand-500 hover:text-brand-700 dark:hover:text-brand-200 transition-colors text-xs font-medium"
+          className="shrink-0 text-brand-600 dark:text-brand-400 hover:text-brand-700 dark:hover:text-brand-200 transition-colors text-xs font-medium"
         >
           ✓
         </button>
@@ -385,10 +406,10 @@ export function DesktopToggle({ state, onToggle }: { state: DesktopState; onTogg
   return (
     <div className="shrink-0 flex items-center justify-between gap-2 px-4 py-2 border-b border-brand-100 dark:border-brand-800 text-xs">
       {state === "denied" ? (
-        <span className="text-brand-400 dark:text-brand-500">Desktop notifications are blocked in your browser settings.</span>
+        <span className="text-brand-600 dark:text-brand-400">Desktop notifications are blocked in your browser settings.</span>
       ) : (
         <>
-          <span className="text-brand-500 dark:text-brand-400">
+          <span className="text-brand-600 dark:text-brand-400">
             {state === "on" ? "Desktop notifications on" : "Desktop notifications off"}
           </span>
           <button onClick={onToggle} className="font-medium text-brand-600 dark:text-brand-400 hover:underline">

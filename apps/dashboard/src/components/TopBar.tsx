@@ -1,6 +1,7 @@
 import { ImpersonationBanner } from "./ImpersonationBanner";
 import { NotificationsBell } from "./NotificationsBell";
 import { ThemeToggle } from "./ThemeToggle";
+import { TOPBAR_CRUMBS_ID } from "./Breadcrumbs";
 
 interface TopBarProps {
   title: string;
@@ -14,6 +15,11 @@ export function TopBar({ title }: TopBarProps) {
       <span className="text-lg font-semibold text-brand-900 dark:text-brand-50 tracking-tight">
         {title}
       </span>
+      {/* Page breadcrumbs render here (TopBarCrumbs); hidden while empty. */}
+      <div
+        id={TOPBAR_CRUMBS_ID}
+        className="min-w-0 flex items-center pl-3 border-l border-brand-200 dark:border-brand-700 empty:hidden"
+      />
       {/* Impersonation status sits on the same line as the title, right-aligned. */}
       <div className="ml-auto flex items-center gap-2">
         <ImpersonationBanner />

@@ -3,6 +3,7 @@ import { AdminController } from './admin.controller';
 import { AdminService } from './admin.service';
 import { AiService } from './ai.service';
 import { OpsService } from './ops.service';
+import { DockerCleanupService } from './docker-cleanup.service';
 import { DeployModule } from '../deploy/deploy.module';
 import { AuthModule } from '../auth/auth.module';
 import { AuditService } from '../common/audit.service';
@@ -18,6 +19,7 @@ import { GithubConfigModule } from '../github/github-config.module';
     AiService,
     AuditService,
     OpsService,
+    DockerCleanupService,
   ],
 })
 export class AdminModule {}

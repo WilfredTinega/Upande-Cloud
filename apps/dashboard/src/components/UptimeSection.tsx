@@ -41,7 +41,7 @@ interface AppUptime {
 }
 
 const CARD = "bg-white dark:bg-brand-900 rounded-lg border border-brand-200 dark:border-brand-700 p-5";
-const STAT_LABEL = "text-xs text-brand-500 dark:text-brand-400 uppercase tracking-wide font-medium";
+const STAT_LABEL = "text-xs text-brand-600 dark:text-brand-400 uppercase tracking-wide font-medium";
 const STAT_VALUE = "text-2xl font-semibold text-brand-900 dark:text-brand-50";
 
 function when(iso: string): string {
@@ -141,7 +141,7 @@ export function UptimeSection({ appId }: { appId: string }) {
           <div className="mt-5">
             <div className="text-xs font-medium text-brand-700 dark:text-brand-200 mb-2">Incidents</div>
             {data.incidents.length === 0 ? (
-              <p className="text-sm text-brand-500 dark:text-brand-400">None in the last {range}</p>
+              <p className="text-sm text-brand-600 dark:text-brand-400">None in the last {range}</p>
             ) : (
               <ul className="divide-y divide-brand-100 dark:divide-brand-800 border-y border-brand-100 dark:border-brand-800">
                 {data.incidents.map((inc) => (
@@ -153,7 +153,7 @@ export function UptimeSection({ appId }: { appId: string }) {
                     {inc.ongoing && (
                       <span className="text-xs font-medium text-red-700 dark:text-red-400">Ongoing</span>
                     )}
-                    <span className="text-brand-500 dark:text-brand-400 min-w-0 break-words flex-1">{inc.reason ?? "Down"}</span>
+                    <span className="text-brand-600 dark:text-brand-400 min-w-0 break-words flex-1">{inc.reason ?? "Down"}</span>
                   </li>
                 ))}
               </ul>
