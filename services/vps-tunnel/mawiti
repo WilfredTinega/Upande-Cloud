@@ -1,0 +1,131 @@
+#!/usr/bin/env bash
+# One-command setup of the VPS front door for Upande Cloud.
+#
+#   sudo ~/.upande-cloud/services/vps-tunnel/mawiti <VPS_IP> [ssh_user] [ssh_key_file]
+#
+# The laptop sits behind the ISP's CGNAT, so nothing can reach it directly.
+# This builds a WireGuard tunnel laptop -> VPS (outbound, so CGNAT is fine) and
+# makes the VPS forward the public ports down the tunnel, keeping the real
+# client IP. DNS then points at the VPS IP once and never changes again.
+# Safe to re-run: keys are kept, configs are rewritten.
+set -euo pipefail
+
+VPS_IP=${1:?usage: sudo $0 <VPS_IP> [ssh_user] [ssh_key_file]}
+SSH_USER=${2:-root}
+SSH_KEY=${3:-}
+SSH_OPTS=(-p 22)
+[ -n "$SSH_KEY" ] && SSH_OPTS+=(-i "$SSH_KEY" -o IdentitiesOnly=yes)
+[ "$(id -u)" = 0 ] || { echo "run with sudo"; exit 1; }
+RUN_AS=${SUDO_USER:-root}
+
+WG_PORT=51820
+VPS_WG=10.88.0.1
+HOME_WG=10.88.0.2
+TCP_PORTS="25,53,80,143,443,465,587,993"
+UDP_PORTS="53"
+MARK=0x51
+TABLE=51820
+KEYDIR=/etc/wireguard/upande
+DIR=$(cd "$(dirname "$0")" && pwd)
+
+echo "==> [laptop] packages"
+command -v wg >/dev/null || { apt-get update -qq; apt-get install -y -qq wireguard-tools; }
+
+echo "==> [laptop] keys"
+install -d -m 700 "$KEYDIR"
+for k in home vps; do
+  [ -s "$KEYDIR/$k.key" ] || (umask 077; wg genkey > "$KEYDIR/$k.key")
+  wg pubkey < "$KEYDIR/$k.key" > "$KEYDIR/$k.pub"
+done
+HOME_PRIV=$(cat "$KEYDIR/home.key"); HOME_PUB=$(cat "$KEYDIR/home.pub")
+VPS_PRIV=$(cat "$KEYDIR/vps.key");   VPS_PUB=$(cat "$KEYDIR/vps.pub")
+
+echo "==> [vps] configuring $SSH_USER@$VPS_IP"
+sudo -u "$RUN_AS" ssh "${SSH_OPTS[@]}" -o StrictHostKeyChecking=accept-new -o ConnectTimeout=15 \
+  "$SSH_USER@$VPS_IP" "sudo bash -s" <<VPS
+set -euo pipefail
+export DEBIAN_FRONTEND=noninteractive
+command -v wg >/dev/null || { apt-get update -qq; apt-get install -y -qq wireguard-tools; }
+PUB_IF=\$(ip -4 route get 1.1.1.1 | awk '{for(i=1;i<NF;i++) if(\$i=="dev") print \$(i+1)}')
+echo "net.ipv4.ip_forward=1" > /etc/sysctl.d/90-upande-wg.conf
+sysctl -q -p /etc/sysctl.d/90-upande-wg.conf
+umask 077
+cat > /etc/wireguard/wg0.conf <<CONF
+# Managed by Upande mawiti: public ports -> laptop over WireGuard
+[Interface]
+Address = $VPS_WG/24
+ListenPort = $WG_PORT
+PrivateKey = $VPS_PRIV
+MTU = 1380
+PostUp   = iptables -I INPUT 1 -p udp --dport $WG_PORT -j ACCEPT
+PostUp   = iptables -I FORWARD 1 -i wg0 -j ACCEPT
+PostUp   = iptables -I FORWARD 1 -o wg0 -j ACCEPT
+PostUp   = iptables -t nat -A PREROUTING -i \$PUB_IF -p tcp -m multiport --dports $TCP_PORTS -j DNAT --to-destination $HOME_WG
+PostUp   = iptables -t nat -A PREROUTING -i \$PUB_IF -p udp -m multiport --dports $UDP_PORTS -j DNAT --to-destination $HOME_WG
+PostUp   = iptables -t mangle -A FORWARD -o wg0 -p tcp --tcp-flags SYN,RST SYN -j TCPMSS --clamp-mss-to-pmtu
+PostUp   = iptables -t nat -A POSTROUTING -s $HOME_WG -o \$PUB_IF -j MASQUERADE
+PostDown = iptables -D INPUT -p udp --dport $WG_PORT -j ACCEPT
+PostDown = iptables -D FORWARD -i wg0 -j ACCEPT
+PostDown = iptables -D FORWARD -o wg0 -j ACCEPT
+PostDown = iptables -t nat -D PREROUTING -i \$PUB_IF -p tcp -m multiport --dports $TCP_PORTS -j DNAT --to-destination $HOME_WG
+PostDown = iptables -t nat -D PREROUTING -i \$PUB_IF -p udp -m multiport --dports $UDP_PORTS -j DNAT --to-destination $HOME_WG
+PostDown = iptables -t mangle -D FORWARD -o wg0 -p tcp --tcp-flags SYN,RST SYN -j TCPMSS --clamp-mss-to-pmtu
+PostDown = iptables -t nat -D POSTROUTING -s $HOME_WG -o \$PUB_IF -j MASQUERADE
+
+[Peer]
+# laptop
+PublicKey = $HOME_PUB
+AllowedIPs = $HOME_WG/32
+CONF
+systemctl enable -q wg-quick@wg0
+systemctl restart wg-quick@wg0
+echo "VPS ready on \$PUB_IF"
+VPS
+
+echo "==> [laptop] tunnel config"
+umask 077
+cat > /etc/wireguard/wg0.conf <<CONF
+# Managed by Upande mawiti: tunnel to the VPS front door ($VPS_IP)
+# Only connections that ARRIVE through the tunnel reply through it (connmark);
+# Outgoing mail (TCP 25) also leaves via the VPS, so it comes from the VPS IP
+# that SPF (mx) allows. Everything else uses the normal internet link.
+[Interface]
+Address = $HOME_WG/24
+PrivateKey = $HOME_PRIV
+MTU = 1380
+Table = off
+PostUp   = sysctl -q -w net.ipv4.conf.wg0.rp_filter=2
+PostUp   = ip rule add fwmark $MARK table $TABLE priority 100
+PostUp   = ip route replace default dev wg0 table $TABLE
+PostUp   = iptables -t mangle -A PREROUTING -i wg0 -j CONNMARK --set-mark $MARK
+PostUp   = iptables -t mangle -A PREROUTING ! -i wg0 -m connmark --mark $MARK -j CONNMARK --restore-mark
+PostUp   = iptables -t mangle -A OUTPUT -m connmark --mark $MARK -j CONNMARK --restore-mark
+PostUp   = iptables -t mangle -A PREROUTING ! -i wg0 -p tcp --dport 25 -m addrtype ! --dst-type LOCAL -j MARK --set-mark $MARK
+PostUp   = iptables -t mangle -A OUTPUT -p tcp --dport 25 -m addrtype ! --dst-type LOCAL -j MARK --set-mark $MARK
+PostUp   = iptables -t nat -I POSTROUTING 1 -o wg0 ! -s $HOME_WG -j MASQUERADE
+PostDown = ip rule del fwmark $MARK table $TABLE priority 100
+PostDown = iptables -t mangle -D PREROUTING -i wg0 -j CONNMARK --set-mark $MARK
+PostDown = iptables -t mangle -D PREROUTING ! -i wg0 -m connmark --mark $MARK -j CONNMARK --restore-mark
+PostDown = iptables -t mangle -D OUTPUT -m connmark --mark $MARK -j CONNMARK --restore-mark
+PostDown = iptables -t mangle -D PREROUTING ! -i wg0 -p tcp --dport 25 -m addrtype ! --dst-type LOCAL -j MARK --set-mark $MARK
+PostDown = iptables -t mangle -D OUTPUT -p tcp --dport 25 -m addrtype ! --dst-type LOCAL -j MARK --set-mark $MARK
+PostDown = iptables -t nat -D POSTROUTING -o wg0 ! -s $HOME_WG -j MASQUERADE
+
+[Peer]
+# VPS
+PublicKey = $VPS_PUB
+Endpoint = $VPS_IP:$WG_PORT
+AllowedIPs = 0.0.0.0/0
+PersistentKeepalive = 25
+CONF
+echo "$VPS_IP" > "$KEYDIR/vps-ip"
+systemctl enable -q wg-quick@wg0
+systemctl restart wg-quick@wg0
+
+echo "==> checking tunnel"
+for i in $(seq 15); do ping -c1 -W2 "$VPS_WG" >/dev/null 2>&1 && break; sleep 2; done
+if ping -c1 -W2 "$VPS_WG" >/dev/null 2>&1; then
+  echo "Tunnel UP. Now set these A records at Cloudoon to $VPS_IP:  @  mail  ns1  ns2  (and any other hosts)"
+else
+  echo "Tunnel NOT up. Check the provider firewall allows UDP $WG_PORT, then: sudo wg show"; exit 1
+fi
